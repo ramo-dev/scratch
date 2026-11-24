@@ -4,6 +4,7 @@ import {
   useRef,
   useCallback,
   useState,
+  type ChangeEvent,
 } from "react";
 import {
   useEditor,
@@ -12,10 +13,16 @@ import {
   ReactNodeViewRenderer,
   type Editor as TiptapEditor,
 } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
+import Underline from "@tiptap/extension-underline";
+import Highlight from "@tiptap/extension-highlight";
+import { Color, TextStyle } from "@tiptap/extension-text-style";
+import Superscript from "@tiptap/extension-superscript";
+import Subscript from "@tiptap/extension-subscript";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { TableKit } from "@tiptap/extension-table";
@@ -23,6 +30,14 @@ import { Markdown } from "@tiptap/markdown";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { lowlight } from "./lowlight";
 import { CodeBlockView } from "./CodeBlockView";
+import { TaskItemView } from "./TaskItemView";
+import { Iframe, normalizeEmbedUrl } from "./extensions/Iframe";
+import { Callout, type CalloutType } from "./extensions/Callout";
+import { Comment } from "./extensions/Comment";
+import { IframeDialog } from "./IframeDialog";
+import { CommentPopover, type CommentAnchor } from "./CommentPopover";
+import { DEFAULT_COMMENT_COLOR, normalizeCommentColor } from "../../lib/commentColors";
+import { isMermaidDiagram } from "../../lib/mermaid";
 import { Extension, InputRule } from "@tiptap/core";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
@@ -32,10 +47,17 @@ import {
   TextSelection,
 } from "@tiptap/pm/state";
 import tippy, { type Instance as TippyInstance } from "tippy.js";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { join } from "@tauri-apps/api/path";
+import {
+  invoke,
+  openDialog,
+  openUrl,
+  notesAssetUrl,
+  uploadFile,
+  writeClipboardText,
+  showContextMenu,
+  type ContextMenuItem,
+} from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import { toast } from "sonner";
 import { mod, alt, shift, isMac, isWindows } from "../../lib/platform";
 
@@ -57,7 +79,6 @@ function isAllowedUrlScheme(url: string): boolean {
   }
 }
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { useOptionalNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { Frontmatter } from "./Frontmatter";
@@ -67,6 +88,7 @@ import { SearchToolbar } from "./SearchToolbar";
 import { SlashCommand } from "./SlashCommand";
 import { Wikilink, type WikilinkStorage } from "./Wikilink";
 import { WikilinkSuggestion } from "./WikilinkSuggestion";
+import { NoteMentionSuggestion } from "./NoteMentionSuggestion";
 import { EditorWidthHandles } from "./EditorWidthHandle";
 import { ScratchBlockMath, normalizeBlockMath } from "./MathExtensions";
 import { cn } from "../../lib/utils";
@@ -78,7 +100,12 @@ import type { Settings } from "../../types/note";
 import {
   BoldIcon,
   ItalicIcon,
+  UnderlineIcon,
   StrikethroughIcon,
+  HighlightIcon,
+  TextColorIcon,
+  SuperscriptIcon,
+  SubscriptIcon,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
@@ -87,6 +114,8 @@ import {
   ListOrderedIcon,
   CheckSquareIcon,
   QuoteIcon,
+  CalloutIcon,
+  CommentIcon,
   CodeIcon,
   InlineCodeIcon,
   BlockMathIcon,
@@ -94,6 +123,7 @@ import {
   LinkIcon,
   BracketsIcon,
   ImageIcon,
+  EmbedIcon,
   TableIcon,
   SpinnerIcon,
   CircleCheckIcon,
@@ -107,7 +137,9 @@ import {
   MarkdownIcon,
   MarkdownOffIcon,
   FolderPlusIcon,
+  XIcon,
 } from "../icons";
+import "./editor-extras.css";
 
 function formatDateTime(timestamp: number): string {
   const date = new Date(timestamp * 1000);
@@ -158,6 +190,50 @@ const katexMacros: Record<string, string> = {
 
 // Search highlight extension - adds yellow backgrounds to search matches
 const searchHighlightPluginKey = new PluginKey("searchHighlight");
+
+interface CommentPopoverState {
+  mode: "compose" | "view";
+  anchor: CommentAnchor;
+  body: string;
+  color: string;
+  quote?: string;
+  from: number;
+  to: number;
+  id: string | null;
+}
+
+
+// A "word" character for comment range expansion (Unicode letters, digits,
+// underscores and inner apostrophes/hyphens, so "well-known" stays whole).
+const WORD_CHAR = /[\p{L}\p{N}_'\u2019-]/u;
+
+/**
+ * Google-Docs style: a comment always covers whole words. An empty cursor
+ * expands to the word under it; a selection expands its edges to word
+ * boundaries (within the same text block).
+ */
+function expandRangeToWords(
+  editor: TiptapEditor,
+  from: number,
+  to: number,
+): { from: number; to: number } | null {
+  const { doc } = editor.state;
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+    return from === to ? null : { from, to };
+  }
+  const text = $from.parent.textContent;
+  const blockStart = $from.start();
+  let start = from - blockStart;
+  let end = to - blockStart;
+
+  while (start > 0 && WORD_CHAR.test(text[start - 1])) start -= 1;
+  while (end < text.length && WORD_CHAR.test(text[end])) end += 1;
+
+  if (end <= start) return null;
+  return { from: blockStart + start, to: blockStart + end };
+}
 
 interface SearchHighlightOptions {
   matches: Array<{ from: number; to: number }>;
@@ -246,6 +322,103 @@ interface FormatBarProps {
   onAddLink: () => void;
   onAddBlockMath: () => void;
   onAddImage: () => void;
+  onEmbed: () => void;
+  onAddComment: () => void;
+}
+
+// Markdown serializers for marks without an official spec.
+//
+// The markdown serializer nests marks in schema order (last mark in the set
+// wraps the others), so the inline-HTML marks are given a high extension
+// priority: they then sort before the markdown-native marks (bold, italic,
+// strike, link, highlight) and end up *inside* them — `**<u>text</u>**` parses
+// back cleanly, whereas `<u>**text**</u>` would not. TextStyle has to sort
+// before Link (priority 1000) so links wrap colour spans: `[<span>…</span>](url)`.
+const UnderlineMarkdown = Underline.extend({ priority: 1100 });
+
+const SAFE_CSS_COLOR =
+  /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+)?\)|[a-z]+)$/i;
+
+/** Keep stored markdown canonical: `rgb(r, g, b)` -> `#rrggbb` when opaque. */
+function normalizeMarkdownColor(color: string): string | null {
+  const trimmed = color.trim();
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(
+    trimmed,
+  );
+  if (rgb) {
+    const alpha = rgb[4];
+    if (alpha !== undefined && Number(alpha) < 1) {
+      return SAFE_CSS_COLOR.test(trimmed) ? trimmed : null;
+    }
+    const toHex = (value: string) =>
+      Math.min(255, Number(value)).toString(16).padStart(2, "0");
+    return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
+  }
+  return SAFE_CSS_COLOR.test(trimmed) ? trimmed : null;
+}
+
+const TextStyleMarkdown = TextStyle.extend({
+  priority: 1001,
+
+  renderMarkdown(node, helpers) {
+    const raw =
+      typeof node.attrs?.color === "string" ? node.attrs.color : "";
+    const color = raw ? normalizeMarkdownColor(raw) : null;
+    const content = helpers.renderChildren(node);
+    if (!color) return content;
+    return `<span style="color:${color}">${content}</span>`;
+  },
+});
+
+const SuperscriptMarkdown = Superscript.extend({
+  priority: 1100,
+  renderMarkdown: (node, helpers) =>
+    `<sup>${helpers.renderChildren(node)}</sup>`,
+});
+
+const SubscriptMarkdown = Subscript.extend({
+  priority: 1100,
+  renderMarkdown: (node, helpers) =>
+    `<sub>${helpers.renderChildren(node)}</sub>`,
+});
+
+// Toolbar text-colour presets (the palette also offers a reset to the default).
+const TEXT_COLORS: Array<{ name: string; value: string }> = [
+  { name: "Gray", value: "#78716c" },
+  { name: "Red", value: "#dc2626" },
+  { name: "Orange", value: "#ea580c" },
+  { name: "Amber", value: "#ca8a04" },
+  { name: "Green", value: "#16a34a" },
+  { name: "Teal", value: "#0d9488" },
+  { name: "Blue", value: "#2563eb" },
+  { name: "Violet", value: "#7c3aed" },
+];
+
+// Unwrap the callout containing the cursor, keeping its content. `toggleWrap`
+// cannot lift content out of an isolating callout, so replace the node with its
+// own block content instead.
+function unwrapCallout(editor: TiptapEditor): void {
+  editor
+    .chain()
+    .focus()
+    .command(({ tr, state }) => {
+      const { $from } = state.selection;
+      let depth = -1;
+      for (let d = $from.depth; d > 0; d -= 1) {
+        if ($from.node(d).type.name === "callout") {
+          depth = d;
+          break;
+        }
+      }
+      if (depth < 0) return false;
+      const pos = $from.before(depth);
+      const callout = $from.node(depth);
+      tr.replaceWith(pos, pos + callout.nodeSize, callout.content);
+      tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1)));
+      tr.scrollIntoView();
+      return true;
+    })
+    .run();
 }
 
 // FormatBar must re-render with parent to reflect editor.isActive() state changes
@@ -255,10 +428,26 @@ function FormatBar({
   onAddLink,
   onAddBlockMath,
   onAddImage,
+  onEmbed,
+  onAddComment,
 }: FormatBarProps) {
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const [calloutMenuOpen, setCalloutMenuOpen] = useState(false);
 
   if (!editor) return null;
+
+  const activeColor =
+    typeof editor.getAttributes("textStyle").color === "string"
+      ? (editor.getAttributes("textStyle").color as string)
+      : null;
+
+  const calloutItems: Array<{ type: CalloutType; label: string }> = [
+    { type: "info", label: "Note" },
+    { type: "tip", label: "Tip" },
+    { type: "warning", label: "Warning" },
+    { type: "danger", label: "Danger" },
+  ];
 
   return (
     <div className="flex items-center gap-1 px-3 pb-2 border-b border-border overflow-x-auto scrollbar-none">
@@ -277,11 +466,102 @@ function FormatBar({
         <ItalicIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
       <ToolbarButton
+        onClick={() => editor.chain().focus().toggleUnderline().run()}
+        isActive={editor.isActive("underline")}
+        title={`Underline (${mod}${isMac ? "" : "+"}U)`}
+      >
+        <UnderlineIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
         onClick={() => editor.chain().focus().toggleStrike().run()}
         isActive={editor.isActive("strike")}
         title={`Strikethrough (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}S)`}
       >
         <StrikethroughIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().toggleHighlight().run()}
+        isActive={editor.isActive("highlight")}
+        title={`Highlight (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}H)`}
+      >
+        <HighlightIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+
+      <ToolbarButton
+        onClick={onAddComment}
+        isActive={editor.isActive("comment")}
+        title={`Comment on selection (${mod}${isMac ? "" : "+"}${alt}${isMac ? "" : "+"}M)`}
+      >
+        <CommentIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <DropdownMenu.Root open={colorMenuOpen} onOpenChange={setColorMenuOpen}>
+        <Tooltip content="Text Colour">
+          <DropdownMenu.Trigger asChild>
+            <ToolbarButton
+              isActive={editor.isActive("textStyle")}
+              aria-label="Text Colour"
+            >
+              <span className="relative flex items-center justify-center">
+                <TextColorIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+                <span
+                  className="absolute -bottom-0.5 h-[3px] w-3 rounded-full"
+                  style={{
+                    backgroundColor: activeColor ?? "var(--color-text-muted)",
+                  }}
+                />
+              </span>
+            </ToolbarButton>
+          </DropdownMenu.Trigger>
+        </Tooltip>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="p-2 bg-bg border border-border rounded-md shadow-lg z-50"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            <div className="grid grid-cols-4 gap-1">
+              {TEXT_COLORS.map((color) => (
+                <Tooltip key={color.value} content={color.name}>
+                  <button
+                    type="button"
+                    aria-label={color.name}
+                    className={cn(
+                      "h-6 w-6 rounded border transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      activeColor?.toLowerCase() === color.value
+                        ? "border-accent ring-1 ring-accent"
+                        : "border-border",
+                    )}
+                    style={{ backgroundColor: color.value }}
+                    onClick={() => {
+                      editor.chain().focus().setColor(color.value).run();
+                      setColorMenuOpen(false);
+                    }}
+                  />
+                </Tooltip>
+              ))}
+            </div>
+            <DropdownMenu.Item
+              className="mt-2 px-1.5 py-1 text-xs text-text-muted rounded cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-1.5"
+              onSelect={() => editor.chain().focus().unsetColor().run()}
+            >
+              <XIcon className="w-3.5 h-3.5 stroke-[1.6]" />
+              Reset colour
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().toggleSuperscript().run()}
+        isActive={editor.isActive("superscript")}
+        title={`Superscript (${mod}${isMac ? "" : "+"}.)`}
+      >
+        <SuperscriptIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().toggleSubscript().run()}
+        isActive={editor.isActive("subscript")}
+        title={`Subscript (${mod}${isMac ? "" : "+"},)`}
+      >
+        <SubscriptIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
 
       <div className="w-px h-4.5 border-l border-border mx-2" />
@@ -386,13 +666,65 @@ function FormatBar({
       <ToolbarButton
         onClick={() => editor.chain().focus().insertContent("[[").run()}
         isActive={false}
-        title="Insert Wikilink"
+        title="Insert Wikilink ([[ or @)"
       >
         <BracketsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
       <ToolbarButton onClick={onAddImage} isActive={false} title="Add Image">
         <ImageIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
+      <ToolbarButton onClick={onEmbed} isActive={false} title="Embed Video">
+        <EmbedIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <DropdownMenu.Root
+        open={calloutMenuOpen}
+        onOpenChange={setCalloutMenuOpen}
+      >
+        <Tooltip content="Insert Callout">
+          <DropdownMenu.Trigger asChild>
+            <ToolbarButton
+              isActive={editor.isActive("callout")}
+              aria-label="Insert Callout"
+            >
+              <CalloutIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+            </ToolbarButton>
+          </DropdownMenu.Trigger>
+        </Tooltip>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            className="min-w-32 bg-bg border border-border rounded-md shadow-lg py-1 z-50"
+            onCloseAutoFocus={(e) => e.preventDefault()}
+          >
+            {calloutItems.map((item) => (
+              <DropdownMenu.Item
+                key={item.type}
+                className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2"
+                onSelect={() => {
+                  if (editor.isActive("callout", { type: item.type })) {
+                    unwrapCallout(editor);
+                    return;
+                  }
+                  editor.chain().focus().toggleCallout(item.type).run();
+                }}
+              >
+                <CalloutIcon className="w-4 h-4 stroke-[1.6] text-text-muted" />
+                {item.label}
+              </DropdownMenu.Item>
+            ))}
+            {editor.isActive("callout") && (
+              <>
+                <DropdownMenu.Separator className="h-px bg-border my-1" />
+                <DropdownMenu.Item
+                  className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2"
+                  onSelect={() => unwrapCallout(editor)}
+                >
+                  Remove callout
+                </DropdownMenu.Item>
+              </>
+            )}
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
       <DropdownMenu.Root open={tableMenuOpen} onOpenChange={setTableMenuOpen}>
         <Tooltip content="Insert Table">
           <DropdownMenu.Trigger asChild>
@@ -551,6 +883,190 @@ export function Editor({
   // Force re-render when selection changes to update toolbar active states
   const [, setSelectionKey] = useState(0);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [iframeDialogOpen, setIframeDialogOpen] = useState(false);
+  // -------------------------------------------------------------------------
+  // Comments: Google-Docs style annotations anchored to a text range. The
+  // comment body is stored (URI-encoded) on the mark itself, see
+  // extensions/Comment.ts, so comments round-trip through plain markdown.
+  // -------------------------------------------------------------------------
+  const [commentPopover, setCommentPopover] = useState<CommentPopoverState | null>(null);
+  const commentPopoverOpenRef = useRef(false);
+  commentPopoverOpenRef.current = commentPopover !== null;
+  const openCommentByIdRef = useRef<
+    ((
+      id: string,
+      body: string,
+      anchor: CommentAnchor,
+      color?: string,
+    ) => void) | null
+  >(null);
+  const openCommentFromSelectionRef = useRef<(() => void) | null>(null);
+  const openCommentForBlockRef = useRef<(() => void) | null>(null);
+
+  const getCommentRanges = useCallback(
+    (instance: TiptapEditor, id: string) => {
+      const ranges: Array<{ from: number; to: number }> = [];
+      instance.state.doc.descendants((node, pos) => {
+        if (!node.isText) return;
+        const mark = node.marks.find(
+          (candidate) =>
+            candidate.type.name === "comment" && candidate.attrs.id === id,
+        );
+        if (!mark) return;
+        const from = pos;
+        const to = pos + node.nodeSize;
+        const last = ranges[ranges.length - 1];
+        if (last && last.to === from) last.to = to;
+        else ranges.push({ from, to });
+      });
+      return ranges;
+    },
+    [],
+  );
+
+  const openCommentComposerForRange = useCallback(
+    (
+      from: number,
+      to: number,
+      quote: string,
+      anchor: CommentAnchor,
+      color: string = DEFAULT_COMMENT_COLOR,
+    ) => {
+      setCommentPopover({
+        mode: "compose",
+        anchor,
+        body: "",
+        color,
+        quote,
+        from,
+        to,
+        id: null,
+      });
+    },
+    [],
+  );
+
+  const openCommentFromSelection = useCallback(() => {
+    const instance = editorRef.current;
+    if (!instance) return;
+    const { from, to } = instance.state.selection;
+    const expanded = expandRangeToWords(instance, from, to);
+    if (!expanded) {
+      toast.error("Put the cursor on a word or select some text to comment on");
+      return;
+    }
+    const quote = instance.state.doc
+      .textBetween(expanded.from, expanded.to, " ")
+      .slice(0, 140);
+    const coords = instance.view.coordsAtPos(expanded.from);
+    openCommentComposerForRange(expanded.from, expanded.to, quote, {
+      x: coords.left,
+      y: coords.bottom,
+    });
+  }, [openCommentComposerForRange]);
+
+  const openCommentById = useCallback(
+    (id: string, body: string, anchor: CommentAnchor, color?: string) => {
+      const instance = editorRef.current;
+      if (!instance) return;
+      const ranges = getCommentRanges(instance, id);
+      if (ranges.length === 0) return;
+      const quote = instance.state.doc
+        .textBetween(ranges[0].from, ranges[0].to, " ")
+        .slice(0, 140);
+      setCommentPopover({
+        mode: "view",
+        anchor,
+        body,
+        color: normalizeCommentColor(color),
+        quote,
+        from: ranges[0].from,
+        to: ranges[0].to,
+        id,
+      });
+    },
+    [getCommentRanges],
+  );
+
+  const openCommentForBlock = useCallback(() => {
+    const instance = editorRef.current;
+    if (!instance) return;
+    const { $from } = instance.state.selection;
+    if (!$from.parent.isTextblock || $from.parent.textContent.trim().length === 0) {
+      toast.error("Write some text first");
+      return;
+    }
+    const from = $from.start();
+    const to = $from.end();
+    const coords = instance.view.coordsAtPos(from);
+    openCommentComposerForRange(from, to, $from.parent.textContent.slice(0, 140), {
+      x: coords.left,
+      y: coords.bottom,
+    });
+  }, [openCommentComposerForRange]);
+
+  const handleCommentSave = useCallback(
+    (body: string, color: string) => {
+      const instance = editorRef.current;
+      if (!instance || !commentPopover) return;
+      const normalizedColor = normalizeCommentColor(color);
+      if (commentPopover.mode === "compose") {
+        const id = crypto.randomUUID();
+        instance
+          .chain()
+          .focus()
+          .setTextSelection({ from: commentPopover.from, to: commentPopover.to })
+          .unsetHighlight()
+          .setMark("comment", { id, body, color: normalizedColor })
+          .run();
+      } else if (commentPopover.id) {
+        const id = commentPopover.id;
+        const ranges = getCommentRanges(instance, id);
+        ranges.forEach((range) => {
+          instance
+            .chain()
+            .setTextSelection({ from: range.from, to: range.to })
+            .unsetMark("comment")
+            .run();
+        });
+        ranges.forEach((range) => {
+          instance
+            .chain()
+            .setTextSelection({ from: range.from, to: range.to })
+            .setMark("comment", { id, body, color: normalizedColor })
+            .run();
+        });
+        instance.chain().focus().run();
+      }
+      setCommentPopover(null);
+    },
+    [commentPopover, getCommentRanges],
+  );
+
+  const handleCommentDelete = useCallback(() => {
+    const instance = editorRef.current;
+    if (!instance || !commentPopover?.id) return;
+    getCommentRanges(instance, commentPopover.id).forEach((range) => {
+      instance
+        .chain()
+        .setTextSelection({ from: range.from, to: range.to })
+        .unsetMark("comment")
+        .run();
+    });
+    instance.chain().focus().run();
+    setCommentPopover(null);
+  }, [commentPopover, getCommentRanges]);
+
+  openCommentByIdRef.current = openCommentById;
+  openCommentFromSelectionRef.current = openCommentFromSelection;
+  openCommentForBlockRef.current = openCommentForBlock;
+
+  useEffect(() => {
+    const handler = () => openCommentForBlockRef.current?.();
+    window.addEventListener("open-comment-for-block", handler);
+    return () => window.removeEventListener("open-comment-for-block", handler);
+  }, []);
+
   const [settings, setSettings] = useState<Settings | null>(null);
   // Delay transition classes until after initial mount to avoid format bar height animation on note load
   const [hasTransitioned, setHasTransitioned] = useState(false);
@@ -583,6 +1099,8 @@ export function Editor({
   >([]);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Hidden file picker used for image insertion in the browser (no native dialogs).
+  const webImageInputRef = useRef<HTMLInputElement>(null);
   const saveTimeoutRef = useRef<number | null>(null);
   const linkPopupRef = useRef<TippyInstance | null>(null);
   const blockMathPopupRef = useRef<TippyInstance | null>(null);
@@ -1053,6 +1571,10 @@ export function Editor({
           levels: [1, 2, 3, 4, 5, 6],
         },
         codeBlock: false,
+        // Link is configured explicitly below with app HTML attributes.
+        link: false,
+        // Replaced below by an Underline instance with a tuned markdown order.
+        underline: false,
       }),
       CodeBlockLowlight.extend({
         addNodeView() {
@@ -1063,7 +1585,7 @@ export function Editor({
         defaultLanguage: null,
       }),
       Placeholder.configure({
-        placeholder: "Start writing...",
+        placeholder: "Start writing... Type [[ or @ to link a note",
       }),
       Link.configure({
         openOnClick: false,
@@ -1098,8 +1620,22 @@ export function Editor({
         inline: false,
         allowBase64: false,
       }),
+      UnderlineMarkdown,
+      Highlight.configure({
+        multicolor: false,
+      }),
+      TextStyleMarkdown,
+      Color,
+      SuperscriptMarkdown,
+      SubscriptMarkdown,
+      Iframe,
+      Callout,
       TaskList,
-      TaskItem.configure({
+      TaskItem.extend({
+        addNodeView() {
+          return ReactNodeViewRenderer(TaskItemView);
+        },
+      }).configure({
         nested: true,
       }),
       TableKit.configure({
@@ -1119,6 +1655,8 @@ export function Editor({
       SlashCommand,
       Wikilink,
       WikilinkSuggestion,
+      NoteMentionSuggestion,
+      Comment,
       ScratchBlockMath.configure({
         katexOptions: {
           throwOnError: false,
@@ -1160,12 +1698,45 @@ export function Editor({
       },
       // Trap Tab key inside the editor
       handleKeyDown: (_view, event) => {
+        // Mod+Alt+M: comment on the current selection (Google Docs style).
+        if (
+          (event.metaKey || event.ctrlKey) &&
+          event.altKey &&
+          event.key.toLowerCase() === "m"
+        ) {
+          event.preventDefault();
+          openCommentFromSelectionRef.current?.();
+          return true;
+        }
         if (event.key === "Tab") {
           // Allow default tab behavior (indent in lists, etc.)
           // but prevent focus from leaving the editor
           return false;
         }
         return false;
+      },
+      // Clicking commented text opens its comment popover.
+      handleClick: (_view, _pos, event) => {
+        const target = event.target as HTMLElement | null;
+        const markElement = target?.closest?.(
+          "mark[data-comment-id]",
+        ) as HTMLElement | null;
+        if (!markElement) return false;
+        const id = markElement.getAttribute("data-comment-id");
+        if (!id) return false;
+        let body = "";
+        try {
+          body = decodeURIComponent(markElement.getAttribute("data-comment") ?? "");
+        } catch {
+          body = markElement.getAttribute("data-comment") ?? "";
+        }
+        openCommentByIdRef.current?.(
+          id,
+          body,
+          { x: event.clientX, y: event.clientY },
+          markElement.getAttribute("data-comment-color") ?? undefined,
+        );
+        return true;
       },
       // Handle markdown and image paste
       handlePaste: (_view, event) => {
@@ -1185,25 +1756,15 @@ export function Editor({
               const base64 = (reader.result as string).split(",")[1]; // Remove data:image/...;base64, prefix
 
               try {
-                // Save clipboard image
+                // Persist the image (notes folder in Tauri, asset store on the server)
                 const relativePath = await invoke<string>(
                   "save_clipboard_image",
                   { base64Data: base64 },
                 );
-
-                // Get notes folder and construct absolute path using Tauri's join
-                const notesFolder = await invoke<string>("get_notes_folder");
-                const absolutePath = await join(notesFolder, relativePath);
-
-                // Convert to Tauri asset URL
-                const assetUrl = convertFileSrc(absolutePath);
+                const src = await notesAssetUrl(relativePath);
 
                 // Insert image
-                editorRef.current
-                  ?.chain()
-                  .focus()
-                  .setImage({ src: assetUrl })
-                  .run();
+                editorRef.current?.chain().focus().setImage({ src }).run();
               } catch (error) {
                 console.error("Failed to paste image:", error);
                 toast.error("Failed to paste image");
@@ -1221,6 +1782,21 @@ export function Editor({
         // Handle markdown text paste
         const text = clipboardData.getData("text/plain");
         if (!text) return false;
+
+        // Bare Mermaid diagram (copied body without ``` fences) → wrap it in a
+        // mermaid code block so it renders. Inside an existing code block the
+        // default paste is correct (inserts the text).
+        if (isMermaidDiagram(text)) {
+          const currentEditor = editorRef.current;
+          if (currentEditor && !currentEditor.isActive("codeBlock")) {
+            currentEditor.commands.insertContent({
+              type: "codeBlock",
+              attrs: { language: "mermaid" },
+              content: [{ type: "text", text: text.trim() }],
+            });
+            return true;
+          }
+        }
 
         // Check if text looks like markdown (has common markdown patterns)
         const markdownPatterns =
@@ -1264,6 +1840,36 @@ export function Editor({
     // Prevent flash of unstyled content during initial render
     immediatelyRender: false,
   });
+
+  // Embed dialog is opened from the toolbar button or the /embed slash command.
+  const openEmbedDialog = useCallback(() => {
+    setIframeDialogOpen(true);
+  }, []);
+
+  const handleEmbedSubmit = useCallback(
+    (rawUrl: string, title?: string) => {
+      const src = normalizeEmbedUrl(rawUrl);
+      if (!src) {
+        toast.error("Enter a valid https embed URL");
+        return;
+      }
+      if (!editor) return;
+      editor
+        .chain()
+        .focus()
+        .setIframe({ src, title, width: 560, height: 315 })
+        .run();
+      setIframeDialogOpen(false);
+    },
+    [editor],
+  );
+
+  // Listen for the /embed slash command (the dialog state lives in this component).
+  useEffect(() => {
+    const handler = () => setIframeDialogOpen(true);
+    window.addEventListener("slash-command-embed", handler);
+    return () => window.removeEventListener("slash-command-embed", handler);
+  }, []);
 
   // Track which note's content is currently loaded in the editor
   const loadedNoteIdRef = useRef<string | null>(null);
@@ -1735,6 +2341,11 @@ export function Editor({
   // Image handler
   const handleAddImage = useCallback(async () => {
     if (!editor) return;
+    // Browser: use a hidden file input and upload to the server asset store.
+    if (capabilities.isWeb) {
+      webImageInputRef.current?.click();
+      return;
+    }
     const selected = await openDialog({
       multiple: false,
       filters: [
@@ -1744,27 +2355,37 @@ export function Editor({
         },
       ],
     });
-    if (selected) {
-      try {
-        // Copy image to assets folder and get relative path (assets/filename.ext)
-        const relativePath = await invoke<string>("copy_image_to_assets", {
-          sourcePath: selected as string,
-        });
-
-        // Get notes folder and construct absolute path using Tauri's join
-        const notesFolder = await invoke<string>("get_notes_folder");
-        const absolutePath = await join(notesFolder, relativePath);
-
-        // Convert to Tauri asset URL
-        const assetUrl = convertFileSrc(absolutePath);
-
-        // Insert image with asset URL
-        editor.chain().focus().setImage({ src: assetUrl }).run();
-      } catch (error) {
-        console.error("Failed to add image:", error);
-      }
+    if (!selected) return;
+    try {
+      // Copy image to assets folder and get relative path (assets/filename.ext)
+      const relativePath = await invoke<string>("copy_image_to_assets", {
+        sourcePath: selected as string,
+      });
+      const src = await notesAssetUrl(relativePath);
+      editor.chain().focus().setImage({ src }).run();
+    } catch (error) {
+      console.error("Failed to add image:", error);
     }
   }, [editor]);
+
+  // Browser-only: insert an image picked through the hidden file input.
+  const handleWebImageSelected = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      // Reset so picking the same file again still fires onChange
+      event.target.value = "";
+      if (!file || !editor) return;
+      try {
+        const relativePath = await uploadFile(file);
+        const src = await notesAssetUrl(relativePath);
+        editor.chain().focus().setImage({ src }).run();
+      } catch (error) {
+        console.error("Failed to add image:", error);
+        toast.error("Failed to add image");
+      }
+    },
+    [editor],
+  );
 
   // Listen for slash command image insertion
   useEffect(() => {
@@ -1886,7 +2507,7 @@ export function Editor({
     if (!editor) return;
     try {
       const markdown = getMarkdown(editor);
-      await invoke("copy_to_clipboard", { text: markdown });
+      await writeClipboardText(markdown);
       toast.success("Copied as Markdown");
     } catch (error) {
       console.error("Failed to copy markdown:", error);
@@ -1899,7 +2520,7 @@ export function Editor({
     try {
       const markdown = getMarkdown(editor);
       const plainText = plainTextFromMarkdown(markdown);
-      await invoke("copy_to_clipboard", { text: plainText });
+      await writeClipboardText(plainText);
       toast.success("Copied as plain text");
     } catch (error) {
       console.error("Failed to copy plain text:", error);
@@ -1911,7 +2532,7 @@ export function Editor({
     if (!editor) return;
     try {
       const html = editor.getHTML();
-      await invoke("copy_to_clipboard", { text: html });
+      await writeClipboardText(html);
       toast.success("Copied as HTML");
     } catch (error) {
       console.error("Failed to copy HTML:", error);
@@ -2441,6 +3062,8 @@ export function Editor({
           onAddLink={handleAddLink}
           onAddBlockMath={handleAddBlockMath}
           onAddImage={handleAddImage}
+          onEmbed={openEmbedDialog}
+          onAddComment={() => openCommentFromSelectionRef.current?.()}
         />
       </div>
 
@@ -2448,6 +3071,16 @@ export function Editor({
       <div data-editor-content-area className="flex-1 relative overflow-hidden">
         {!focusMode && !sourceMode && (
           <EditorWidthHandles containerRef={scrollContainerRef} />
+        )}
+        {/* Browser-only image picker (Tauri uses the native dialog) */}
+        {capabilities.isWeb && (
+          <input
+            ref={webImageInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleWebImageSelected}
+          />
         )}
         <div
           data-editor-scroll
@@ -2517,6 +3150,8 @@ export function Editor({
                 className="h-full"
                 onContextMenu={async (e) => {
                   if (!editor) return;
+                  // Native table context menu is desktop-only; the browser keeps its own menu.
+                  if (!capabilities.isTauri) return;
 
                   // Get the position at the click coordinates
                   const clickPos = editor.view.posAtCoords({
@@ -2600,101 +3235,159 @@ export function Editor({
                     });
                     const isFirstRow = rowIndex === 0;
 
-                    const menuItems = [];
+                    const menuItems: ContextMenuItem[] = [];
 
                     // Only show "Add Column Before" if not in first column
                     if (!isFirstColumn) {
-                      menuItems.push(
-                        await MenuItem.new({
-                          text: "Add Column Before",
-                          action: () =>
-                            editor.chain().focus().addColumnBefore().run(),
-                        }),
-                      );
+                      menuItems.push({
+                        text: "Add Column Before",
+                        action: () =>
+                          editor.chain().focus().addColumnBefore().run(),
+                      });
                     }
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Add Column After",
-                        action: () =>
-                          editor.chain().focus().addColumnAfter().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Delete Column",
-                        action: () =>
-                          editor.chain().focus().deleteColumn().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await PredefinedMenuItem.new({ item: "Separator" }),
-                    );
+                    menuItems.push({
+                      text: "Add Column After",
+                      action: () => editor.chain().focus().addColumnAfter().run(),
+                    });
+                    menuItems.push({
+                      text: "Delete Column",
+                      action: () => editor.chain().focus().deleteColumn().run(),
+                    });
+                    menuItems.push({ separator: true });
 
                     // Only show "Add Row Above" if not in first row
                     if (!isFirstRow) {
-                      menuItems.push(
-                        await MenuItem.new({
-                          text: "Add Row Above",
-                          action: () =>
-                            editor.chain().focus().addRowBefore().run(),
-                        }),
-                      );
+                      menuItems.push({
+                        text: "Add Row Above",
+                        action: () =>
+                          editor.chain().focus().addRowBefore().run(),
+                      });
                     }
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Add Row Below",
-                        action: () =>
-                          editor.chain().focus().addRowAfter().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Delete Row",
-                        action: () => editor.chain().focus().deleteRow().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await PredefinedMenuItem.new({ item: "Separator" }),
-                    );
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Toggle Header Row",
-                        action: () =>
-                          editor.chain().focus().toggleHeaderRow().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Toggle Header Column",
-                        action: () =>
-                          editor.chain().focus().toggleHeaderColumn().run(),
-                      }),
-                    );
-                    menuItems.push(
-                      await PredefinedMenuItem.new({ item: "Separator" }),
-                    );
-                    menuItems.push(
-                      await MenuItem.new({
-                        text: "Delete Table",
-                        action: () =>
-                          editor.chain().focus().deleteTable().run(),
-                      }),
-                    );
+                    menuItems.push({
+                      text: "Add Row Below",
+                      action: () => editor.chain().focus().addRowAfter().run(),
+                    });
+                    menuItems.push({
+                      text: "Delete Row",
+                      action: () => editor.chain().focus().deleteRow().run(),
+                    });
+                    menuItems.push({ separator: true });
+                    menuItems.push({
+                      text: "Toggle Header Row",
+                      action: () =>
+                        editor.chain().focus().toggleHeaderRow().run(),
+                    });
+                    menuItems.push({
+                      text: "Toggle Header Column",
+                      action: () =>
+                        editor.chain().focus().toggleHeaderColumn().run(),
+                    });
+                    menuItems.push({ separator: true });
+                    menuItems.push({
+                      text: "Delete Table",
+                      action: () => editor.chain().focus().deleteTable().run(),
+                    });
 
-                    const menu = await Menu.new({ items: menuItems });
-
-                    await menu.popup();
+                    await showContextMenu(menuItems);
                   } catch (err) {
                     console.error("Table context menu error:", err);
                   }
                 }}
               >
                 <EditorContent editor={editor} className="h-full text-text" />
+                {editor && (
+                  <BubbleMenu
+                    editor={editor}
+                    options={{ placement: "top", offset: 8 }}
+                    shouldShow={({ editor: current, state }) =>
+                      !state.selection.empty &&
+                      !commentPopoverOpenRef.current &&
+                      !current.isActive("codeBlock") &&
+                      !current.isActive("code") &&
+                      !current.isActive("frontmatter")
+                    }
+                    className="flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-lg"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Bold"
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
+                        editor.isActive("bold") && "text-accent",
+                      )}
+                      onClick={() => editor.chain().focus().toggleBold().run()}
+                    >
+                      <BoldIcon className="w-4 h-4 stroke-[1.7]" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Italic"
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
+                        editor.isActive("italic") && "text-accent",
+                      )}
+                      onClick={() => editor.chain().focus().toggleItalic().run()}
+                    >
+                      <ItalicIcon className="w-4 h-4 stroke-[1.7]" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Underline"
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
+                        editor.isActive("underline") && "text-accent",
+                      )}
+                      onClick={() => editor.chain().focus().toggleUnderline().run()}
+                    >
+                      <UnderlineIcon className="w-4 h-4 stroke-[1.7]" />
+                    </button>
+                    <div className="mx-0.5 h-4 w-px bg-border" />
+                    <button
+                      type="button"
+                      aria-label="Highlight"
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
+                        editor.isActive("highlight") && "text-accent",
+                      )}
+                      onClick={() => editor.chain().focus().toggleHighlight().run()}
+                    >
+                      <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Comment on selection"
+                      className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text transition-colors hover:bg-bg-muted"
+                      onClick={() => openCommentFromSelectionRef.current?.()}
+                    >
+                      <CommentIcon className="w-3.5 h-3.5 stroke-[1.8]" />
+                      Comment
+                    </button>
+                  </BubbleMenu>
+                )}
               </div>
             </>
           )}
         </div>
       </div>
+      {commentPopover && (
+        <CommentPopover
+          mode={commentPopover.mode}
+          anchor={commentPopover.anchor}
+          body={commentPopover.body}
+          color={commentPopover.color}
+          quote={commentPopover.quote}
+          onSave={handleCommentSave}
+          onDelete={
+            commentPopover.mode === "view" ? handleCommentDelete : undefined
+          }
+          onClose={() => setCommentPopover(null)}
+        />
+      )}
+      <IframeDialog
+        open={iframeDialogOpen}
+        onOpenChange={setIframeDialogOpen}
+        onSubmit={handleEmbedSubmit}
+      />
     </div>
   );
 }

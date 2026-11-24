@@ -717,6 +717,41 @@ html.dark {
   margin-bottom: 0;
 }
 
+/* Inline markdown marks (underline, highlight, super/subscript) */
+.prose u {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* The yellow highlight is for ==highlight== only; comment annotations carry
+   their own colour and must not inherit this rule (hence the :not()). */
+.prose mark:not(.scratch-comment) {
+  padding: 0.05em 0.12em;
+  border-radius: 3px;
+  background-color: color-mix(in srgb, #facc15 38%, transparent);
+  color: inherit;
+}
+
+.dark .prose mark:not(.scratch-comment) {
+  background-color: color-mix(in srgb, #fde047 30%, transparent);
+}
+
+.prose sup,
+.prose sub {
+  position: relative;
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: baseline;
+}
+
+.prose sup {
+  top: -0.55em;
+}
+
+.prose sub {
+  bottom: -0.28em;
+}
+
 /* Task list checkbox styles */
 ul[data-type="taskList"] {
   list-style: none;
@@ -807,14 +842,14 @@ ul[data-type="taskList"] ul[data-type="taskList"] {
   margin-bottom: 0em; /* Small space after last child */
 }
 
-/* Table styles */
+/* Table styles: fill the editor width and draw a full grid (column dividers too) */
 .prose table,
 table.not-prose {
-  display: block;
-  width: max-content;
+  display: table;
+  table-layout: auto;
+  width: 100%;
   max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
   border-radius: 6px;
   border-collapse: separate;
   border-spacing: 0;
@@ -822,14 +857,6 @@ table.not-prose {
   margin-bottom: 1em;
   font-size: var(--editor-base-font-size);
   color: var(--color-text);
-  /* Hide scrollbar but keep horizontal scrolling */
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge */
-}
-
-.prose table::-webkit-scrollbar,
-table.not-prose::-webkit-scrollbar {
-  display: none; /* Chrome/Safari */
 }
 
 .prose table th,
@@ -837,12 +864,12 @@ table.not-prose::-webkit-scrollbar {
 table.not-prose th,
 table.not-prose td {
   border: 0;
-  border-right: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text) 16%, transparent);
   padding: 0.5em 0.75em;
   text-align: left;
   vertical-align: top;
-  min-width: 120px;
+  overflow-wrap: anywhere;
 }
 
 /* Avoid double lines with separate border model */
@@ -1270,7 +1297,8 @@ table.not-prose th {
   }
 
   /* Remove task list checkboxes for printing (show as bullet list) */
-  ul[data-type="taskList"] input[type="checkbox"] {
+  ul[data-type="taskList"] input[type="checkbox"],
+  ul[data-type="taskList"] li > span.task-item-checkbox {
     display: none !important;
   }
 

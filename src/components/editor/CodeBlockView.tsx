@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NodeViewWrapper, NodeViewContent } from "@tiptap/react";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { SUPPORTED_LANGUAGES } from "./lowlight";
@@ -13,7 +13,16 @@ export function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
   const language: string = node.attrs.language || "";
   const isMermaid = language === "mermaid";
   const [showSource, setShowSource] = useState(!node.textContent.trim());
+  const userToggledRef = useRef(false);
   const codeContent = node.textContent;
+
+  // A diagram pasted/typed into an empty mermaid block should render without
+  // the user having to hit "Preview" (which is only shown when source mode is on).
+  useEffect(() => {
+    if (isMermaid && codeContent.trim() && !userToggledRef.current) {
+      setShowSource(false);
+    }
+  }, [codeContent, isMermaid]);
 
   const handleLanguageChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -28,7 +37,10 @@ export function CodeBlockView({ node, updateAttributes }: ReactNodeViewProps) {
       {isMermaid && (
         <button
           contentEditable={false}
-          onClick={() => setShowSource(!showSource)}
+          onClick={() => {
+            userToggledRef.current = true;
+            setShowSource(!showSource);
+          }}
           className={btnClass}
           type="button"
         >

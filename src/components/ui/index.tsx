@@ -13,6 +13,8 @@ export {
   TooltipContent,
 } from "./Tooltip";
 export { Button } from "./Button";
+export { Checkbox } from "./Checkbox";
+export type { CheckboxProps } from "./Checkbox";
 export { CodeCopyButton } from "./CodeCopyButton";
 export { Input } from "./Input";
 export { Select } from "./Select";

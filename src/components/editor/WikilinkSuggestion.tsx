@@ -10,117 +10,142 @@ import {
   type WikilinkSuggestionListRef,
 } from "./WikilinkSuggestionList";
 
-const wikilinkSuggestionPluginKey = new PluginKey("wikilinkSuggestion");
+interface NoteReferenceSuggestionOptions {
+  /** Unique extension name for this trigger. */
+  name: string;
+  /** Trigger characters, e.g. `[[` or `@`. */
+  char: string;
+  /** Dedicated plugin key so multiple triggers can coexist. */
+  pluginKey: PluginKey;
+}
 
-export const WikilinkSuggestion = Extension.create({
-  name: "wikilinkSuggestion",
+/**
+ * Shared suggestion logic for every note-reference trigger. Both `[[` and `@`
+ * insert the same `wikilink` node, so the stored markdown stays `[[Title]]`.
+ */
+export function createNoteReferenceSuggestion({
+  name,
+  char,
+  pluginKey,
+}: NoteReferenceSuggestionOptions) {
+  return Extension.create({
+    name,
 
-  addProseMirrorPlugins() {
-    return [
-      Suggestion<NoteMetadata>({
-        editor: this.editor,
-        char: "[[",
-        pluginKey: wikilinkSuggestionPluginKey,
-        allowSpaces: true,
-        startOfLine: false,
+    addProseMirrorPlugins() {
+      return [
+        Suggestion<NoteMetadata>({
+          editor: this.editor,
+          char,
+          pluginKey,
+          allowSpaces: true,
+          startOfLine: false,
 
-        allow: ({ editor }) => {
-          return (
-            !editor.isActive("codeBlock") &&
-            !editor.isActive("frontmatter") &&
-            !editor.isActive("code")
-          );
-        },
+          allow: ({ editor }) => {
+            return (
+              !editor.isActive("codeBlock") &&
+              !editor.isActive("frontmatter") &&
+              !editor.isActive("code")
+            );
+          },
 
-        items: ({ query }) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const notes = (
-            (this.editor.storage as any).wikilink as WikilinkStorage | undefined
-          )?.notes;
-          if (!notes) return [];
-          const q = query.toLowerCase();
-          return notes
-            .filter((note) => note.title.toLowerCase().includes(q))
-            .slice(0, 10);
-        },
+          items: ({ query }) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const notes = (
+              (this.editor.storage as any).wikilink as WikilinkStorage | undefined
+            )?.notes;
+            if (!notes) return [];
+            const q = query.toLowerCase();
+            return notes
+              .filter((note) => note.title.toLowerCase().includes(q))
+              .slice(0, 10);
+          },
 
-        command: ({ editor, range, props: note }) => {
-          editor
-            .chain()
-            .focus()
-            .deleteRange(range)
-            .insertContent({
-              type: "wikilink",
-              attrs: { noteTitle: note.title },
-            })
-            .run();
-        },
+          command: ({ editor, range, props: note }) => {
+            editor
+              .chain()
+              .focus()
+              .deleteRange(range)
+              .insertContent({
+                type: "wikilink",
+                attrs: { noteTitle: note.title },
+              })
+              .run();
+          },
 
-        render: () => {
-          let component: ReactRenderer<WikilinkSuggestionListRef> | null =
-            null;
-          let popup: TippyInstance | null = null;
+          render: () => {
+            let component: ReactRenderer<WikilinkSuggestionListRef> | null =
+              null;
+            let popup: TippyInstance | null = null;
 
-          return {
-            onStart: (props) => {
-              component = new ReactRenderer(WikilinkSuggestionList, {
-                props: {
+            return {
+              onStart: (props) => {
+                component = new ReactRenderer(WikilinkSuggestionList, {
+                  props: {
+                    items: props.items,
+                    command: props.command,
+                  },
+                  editor: props.editor,
+                });
+
+                popup = tippy(document.body, {
+                  getReferenceClientRect: () =>
+                    props.clientRect?.() ?? new DOMRect(),
+                  appendTo: () => document.body,
+                  content: component.element,
+                  showOnCreate: true,
+                  interactive: true,
+                  trigger: "manual",
+                  placement: "bottom-start",
+                  offset: [0, 4],
+                  popperOptions: {
+                    modifiers: [
+                      {
+                        name: "flip",
+                        options: { fallbackPlacements: ["top-start"] },
+                      },
+                    ],
+                  },
+                });
+              },
+
+              onUpdate: (props) => {
+                component?.updateProps({
                   items: props.items,
                   command: props.command,
-                },
-                editor: props.editor,
-              });
+                });
 
-              popup = tippy(document.body, {
-                getReferenceClientRect: () =>
-                  props.clientRect?.() ?? new DOMRect(),
-                appendTo: () => document.body,
-                content: component.element,
-                showOnCreate: true,
-                interactive: true,
-                trigger: "manual",
-                placement: "bottom-start",
-                offset: [0, 4],
-                popperOptions: {
-                  modifiers: [
-                    {
-                      name: "flip",
-                      options: { fallbackPlacements: ["top-start"] },
-                    },
-                  ],
-                },
-              });
-            },
+                popup?.setProps({
+                  getReferenceClientRect: () =>
+                    props.clientRect?.() ?? new DOMRect(),
+                });
+              },
 
-            onUpdate: (props) => {
-              component?.updateProps({
-                items: props.items,
-                command: props.command,
-              });
+              onKeyDown: (props) => {
+                if (props.event.key === "Escape") {
+                  popup?.hide();
+                  return true;
+                }
+                return component?.ref?.onKeyDown(props) ?? false;
+              },
 
-              popup?.setProps({
-                getReferenceClientRect: () =>
-                  props.clientRect?.() ?? new DOMRect(),
-              });
-            },
+              onExit: () => {
+                popup?.destroy();
+                component?.destroy();
+                popup = null;
+                component = null;
+              },
+            };
+          },
+        }),
+      ];
+    },
+  });
+}
 
-            onKeyDown: (props) => {
-              if (props.event.key === "Escape") {
-                popup?.hide();
-                return true;
-              }
-              return component?.ref?.onKeyDown(props) ?? false;
-            },
+const wikilinkSuggestionPluginKey = new PluginKey("wikilinkSuggestion");
 
-            onExit: () => {
-              popup?.destroy();
-              component?.destroy();
-              popup = null;
-              component = null;
-            },
-          };
-        },
-      }),
-    ];
-  },
+export const WikilinkSuggestion = createNoteReferenceSuggestion({
+  name: "wikilinkSuggestion",
+  char: "[[",
+  pluginKey: wikilinkSuggestionPluginKey,
 });

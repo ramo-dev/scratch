@@ -158,6 +158,99 @@ export function StrikethroughIcon({ className = "w-4.5 h-4.5" }: IconProps) {
   );
 }
 
+export function UnderlineIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M6 4v6a6 6 0 0 0 12 0v-6" />
+      <path d="M4 20l16 0" />
+    </svg>
+  );
+}
+
+export function HighlightIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M9 11l-6 6v3h9l3 -3" />
+      <path d="M22 12l-4.6 4.6a2 2 0 0 1 -2.8 0l-5.2 -5.2a2 2 0 0 1 0 -2.8l4.6 -4.6a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8" />
+    </svg>
+  );
+}
+
+export function TextColorIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M4 20l16 0" />
+      <path d="M6 16l6 -12l6 12" />
+      <path d="M8 12l8 0" />
+    </svg>
+  );
+}
+
+export function SuperscriptIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M4 19l8 -8" />
+      <path d="M12 19l-8 -8" />
+      <path d="M20 12h-4c0 -1.5 .442 -2 1.5 -2.5s2.5 -1.166 2.5 -2.498a2.105 2.105 0 0 0 -3.1 -1.726c-.42 .239 -.738 .614 -.899 1.06" />
+    </svg>
+  );
+}
+
+export function SubscriptIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M4 5l8 8" />
+      <path d="M12 5l-8 8" />
+      <path d="M20 19h-4c0 -1.5 .442 -2 1.5 -2.5s2.5 -1.166 2.5 -2.498a2.105 2.105 0 0 0 -3.1 -1.726c-.42 .239 -.738 .614 -.899 1.06" />
+    </svg>
+  );
+}
+
 export function Heading1Icon({ className = "w-4.5 h-4.5" }: IconProps) {
   return (
     <svg
@@ -320,6 +413,25 @@ export function QuoteIcon({ className = "w-4.5 h-4.5" }: IconProps) {
   );
 }
 
+export function CalloutIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M21 15a2 2 0 0 1 -2 2h-12l-4 4v-16a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2l0 10" />
+      <path d="M7 8h10" />
+      <path d="M7 12h6" />
+    </svg>
+  );
+}
+
 export function CodeIcon({ className = "w-4.5 h-4.5" }: IconProps) {
   return (
     <svg
@@ -398,6 +510,26 @@ export function ImageIcon({ className = "w-4.5 h-4.5" }: IconProps) {
   );
 }
 
+export function EmbedIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <rect x="2" y="3" width="20" height="14" rx="2" />
+      <path d="M10 8.5l4 2.5l-4 2.5l0 -5" />
+      <path d="M12 17v4" />
+      <path d="M8 21h8" />
+    </svg>
+  );
+}
+
 export function InlineCodeIcon({ className = "w-4.5 h-4.5" }: IconProps) {
   return (
     <svg
@@ -471,6 +603,27 @@ export function CheckSquareIcon({ className = "w-4.5 h-4.5" }: IconProps) {
       <path d="M13 19h5" />
       <path d="M3 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
       <path d="M3 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+    </svg>
+  );
+}
+
+export function TodoIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <rect x="3" y="5" width="6" height="6" rx="1" />
+      <path d="M3 17l2 2l4 -4" />
+      <path d="M13 6h8" />
+      <path d="M13 12h8" />
+      <path d="M13 18h8" />
     </svg>
   );
 }
@@ -1403,6 +1556,27 @@ export function GithubIcon({ className = "w-4.5 h-4.5" }: IconProps) {
     >
       <path stroke="none" d="M0 0h24v24H0z" fill="none" />
       <path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" />
+    </svg>
+  );
+}
+
+export function CommentIcon({ className = "w-4.5 h-4.5" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M8 9h8" />
+      <path d="M8 13h5" />
+      <path d="M12 21l-3 -3h-1a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v6" />
+      <path d="M16 19h6" />
+      <path d="M19 16v6" />
     </svg>
   );
 }

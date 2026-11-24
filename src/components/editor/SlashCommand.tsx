@@ -19,6 +19,9 @@ import {
   BlockMathIcon,
   SeparatorIcon,
   ImageIcon,
+  EmbedIcon,
+  CalloutIcon,
+  CommentIcon,
   TableIcon,
   BracketsIcon,
   WorkflowIcon,
@@ -101,9 +104,54 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     title: "Task List",
     description: "List with checkboxes",
     icon: <CheckSquareIcon />,
-    aliases: ["todo", "checklist", "checkbox"],
+    aliases: ["tasks", "checklist", "checkbox"],
     command: (editor) => {
       editor.chain().focus().toggleTaskList().run();
+    },
+  },
+  {
+    title: "Comment",
+    description: "Comment on this block",
+    icon: <CommentIcon />,
+    aliases: ["comment", "annotation", "remark", "feedback"],
+    command: () => {
+      window.dispatchEvent(new CustomEvent("open-comment-for-block"));
+    },
+  },
+  {
+    title: "Note",
+    description: "Informational callout",
+    icon: <CalloutIcon />,
+    aliases: ["callout", "info", "note"],
+    command: (editor) => {
+      editor.chain().focus().toggleCallout("info").run();
+    },
+  },
+  {
+    title: "Tip",
+    description: "Helpful tip callout",
+    icon: <CalloutIcon />,
+    aliases: ["callout", "hint", "tip"],
+    command: (editor) => {
+      editor.chain().focus().toggleCallout("tip").run();
+    },
+  },
+  {
+    title: "Warning",
+    description: "Warning callout",
+    icon: <CalloutIcon />,
+    aliases: ["callout", "alert", "warning"],
+    command: (editor) => {
+      editor.chain().focus().toggleCallout("warning").run();
+    },
+  },
+  {
+    title: "Danger",
+    description: "Critical warning callout",
+    icon: <CalloutIcon />,
+    aliases: ["callout", "error", "danger"],
+    command: (editor) => {
+      editor.chain().focus().toggleCallout("danger").run();
     },
   },
   {
@@ -163,6 +211,16 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    title: "Embed",
+    description: "Embed a YouTube or Vimeo video",
+    icon: <EmbedIcon />,
+    aliases: ["iframe", "video", "youtube", "vimeo", "embed"],
+    command: (editor) => {
+      editor.chain().focus().run();
+      window.dispatchEvent(new CustomEvent("slash-command-embed"));
+    },
+  },
+  {
     title: "Table",
     description: "Insert a 3×3 table",
     icon: <TableIcon />,
@@ -198,7 +256,10 @@ export const SlashCommand = Extension.create({
         char: "/",
         pluginKey: slashCommandPluginKey,
         allowSpaces: false,
-        startOfLine: true,
+        // Trigger after any whitespace, not only at the start of a line, so
+        // inline commands like "… /note" or "… /comment" work too. Typing paths
+        // such as "https://" is unaffected (the char is not preceded by space).
+        startOfLine: false,
 
         allow: ({ editor }) => {
           return (
