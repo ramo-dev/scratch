@@ -10,6 +10,7 @@ import {
 } from "../../lib/folderTree";
 import { FolderNameDialog } from "./FolderNameDialog";
 import { cleanTitle } from "../../lib/utils";
+import { formatDate } from "../../lib/formatDate";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -21,11 +22,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../ui";
-import { invoke } from "@tauri-apps/api/core";
+import { writeClipboardText } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import {
   ChevronRightIcon,
   ChevronDownIcon,
   AddNoteIcon,
+  FolderIcon,
   FolderPlusIcon,
   PencilIcon,
   TrashIcon,
@@ -43,6 +46,174 @@ const menuItemClass =
   "px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2 rounded-sm";
 
 const menuSeparatorClass = "h-px bg-border my-1";
+
+// ---------------------------------------------------------------------------
+// "Move to folder…" — shared by the folder-tree rows and the flat note list.
+// ---------------------------------------------------------------------------
+
+export interface MoveFolderOption {
+  path: string;
+  name: string;
+  depth: number;
+}
+
+/** Flatten folder paths (e.g. `a`, `a/b`) into an indented pre-order list. */
+export function flattenFolderOptions(paths: string[]): MoveFolderOption[] {
+  return paths
+    .filter((path) => path.length > 0)
+    .map((path) => ({
+      path,
+      name: path.substring(path.lastIndexOf("/") + 1),
+      depth: path.split("/").length - 1,
+    }))
+    .sort((a, b) => {
+      const aParts = a.path.split("/");
+      const bParts = b.path.split("/");
+      for (let i = 0; i < Math.min(aParts.length, bParts.length); i++) {
+        const diff = aParts[i].localeCompare(bParts[i]);
+        if (diff !== 0) return diff;
+      }
+      return aParts.length - bParts.length;
+    });
+}
+
+/** Move `noteId` into `targetFolder` ("" = root) and expand the destination. */
+export type MoveNoteToFolder = (
+  noteId: string,
+  targetFolder: string,
+  sourceFolder: string,
+) => void;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Resolve the folder a note currently lives in: the tree gives the structural
+ * folder, the SQLite backend also exposes it on the note (web), and desktop
+ * falls back to the path-like id. Re-read on menu open so the current folder is
+ * never offered as a destination.
+ */
+export function useNoteFolder(
+  noteId: string,
+  fallbackFolder: string,
+  foldersEnabled: boolean,
+): { folder: string; refreshFolder: () => void } {
+  const [folder, setFolder] = useState(fallbackFolder);
+
+  useEffect(() => {
+    setFolder(fallbackFolder);
+  }, [noteId, fallbackFolder]);
+
+  const refreshFolder = useCallback(() => {
+    if (!foldersEnabled) return;
+    notesService
+      .readNote(noteId)
+      .then((note) => {
+        if (note.folder != null) setFolder(note.folder);
+      })
+      .catch(() => {
+        // Desktop changes the id when a note moves; a failed read is harmless.
+      });
+  }, [foldersEnabled, noteId]);
+
+  return { folder, refreshFolder };
+}
+
+export function useMoveNoteToFolder(): MoveNoteToFolder {
+  const { moveNote } = useNotes();
+
+  return useCallback(
+    async (noteId, targetFolder, sourceFolder) => {
+      if (targetFolder === sourceFolder) return;
+
+      try {
+        await moveNote(noteId, targetFolder);
+      } catch (error) {
+        toast.error(`Failed to move note: ${errorText(error)}`);
+        return;
+      }
+
+      // The SQLite backend keeps ids stable and reports the note's folder, so
+      // confirm the move landed. Desktop renames the file on disk (the old id
+      // stops resolving) and has no `folder` field — a failed read is expected.
+      try {
+        const moved = await notesService.readNote(noteId);
+        if (moved.folder != null && moved.folder !== targetFolder) {
+          toast.error(`Failed to move note to ${targetFolder || "Root"}`);
+          return;
+        }
+      } catch (error) {
+        // Ignored on desktop: the note was renamed to a new id.
+        if (capabilities.isWeb) {
+          toast.error(`Failed to move note: ${errorText(error)}`);
+          return;
+        }
+      }
+
+      if (targetFolder) {
+        window.dispatchEvent(
+          new CustomEvent("expand-folder", { detail: targetFolder }),
+        );
+      }
+    },
+    [moveNote],
+  );
+}
+
+interface MoveToFolderSubmenuProps {
+  folders: MoveFolderOption[];
+  currentFolder: string;
+  onMove: (targetFolder: string) => void;
+}
+
+export const MoveToFolderSubmenu = memo(function MoveToFolderSubmenu({
+  folders,
+  currentFolder,
+  onMove,
+}: MoveToFolderSubmenuProps) {
+  const destinations = folders.filter(
+    (folder) => folder.path !== currentFolder,
+  );
+  const showRoot = currentFolder !== "";
+  if (!showRoot && destinations.length === 0) return null;
+
+  return (
+    <ContextMenu.Sub>
+      <ContextMenu.SubTrigger className={menuItemClass + " justify-between"}>
+        <span className="flex items-center gap-2">
+          <FolderIcon className="w-4 h-4 stroke-[1.6]" />
+          Move to folder…
+        </span>
+        <ChevronRightIcon className="w-4 h-4 stroke-[1.6] opacity-50" />
+      </ContextMenu.SubTrigger>
+      <ContextMenu.Portal>
+        <ContextMenu.SubContent className="min-w-44 bg-bg border border-border rounded-md shadow-lg py-1 z-50">
+          {showRoot && (
+            <ContextMenu.Item
+              className={menuItemClass}
+              onSelect={() => onMove("")}
+            >
+              <NoteIcon className="w-4 h-4 stroke-[1.6]" />
+              Root
+            </ContextMenu.Item>
+          )}
+          {destinations.map((folder) => (
+            <ContextMenu.Item
+              key={folder.path}
+              className={menuItemClass}
+              style={{ paddingLeft: `${12 + folder.depth * 12}px` }}
+              onSelect={() => onMove(folder.path)}
+            >
+              <FolderIcon className="w-4 h-4 stroke-[1.6] shrink-0" />
+              <span className="truncate">{folder.name}</span>
+            </ContextMenu.Item>
+          ))}
+        </ContextMenu.SubContent>
+      </ContextMenu.Portal>
+    </ContextMenu.Sub>
+  );
+});
 
 function loadCollapsedFolders(): Set<string> {
   try {
@@ -65,6 +236,11 @@ function saveCollapsedFolders(folders: Set<string>) {
 interface FileItemProps {
   note: NoteMetadata;
   depth: number;
+  /** Structural folder of the row ("" = root); used as the drag-drop target. */
+  parentFolder: string;
+  foldersEnabled: boolean;
+  folderOptions: MoveFolderOption[];
+  onMoveToFolder: MoveNoteToFolder;
   isSelected: boolean;
   isMultiSelected: boolean;
   isPinned: boolean;
@@ -80,6 +256,10 @@ interface FileItemProps {
 const FileItem = memo(function FileItem({
   note,
   depth,
+  parentFolder,
+  foldersEnabled,
+  folderOptions,
+  onMoveToFolder,
   isSelected,
   isMultiSelected,
   isPinned,
@@ -97,11 +277,27 @@ const FileItem = memo(function FileItem({
     [onNoteClick, note.id],
   );
 
-  // The parent folder for this note (empty string = root)
-  const noteParentFolder = useMemo(() => {
-    const lastSlash = note.id.lastIndexOf("/");
-    return lastSlash > 0 ? note.id.substring(0, lastSlash) : "";
-  }, [note.id]);
+  // The folder this note lives in — refreshed from the backend when the row's
+  // context menu opens, so "Move to folder…" never offers the current folder.
+  const { folder: noteParentFolder, refreshFolder } = useNoteFolder(
+    note.id,
+    parentFolder,
+    foldersEnabled,
+  );
+
+  const handleMenuOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) refreshFolder();
+    },
+    [refreshFolder],
+  );
+
+  const handleMoveToFolder = useCallback(
+    (targetFolder: string) => {
+      onMoveToFolder(note.id, targetFolder, noteParentFolder);
+    },
+    [note.id, noteParentFolder, onMoveToFolder],
+  );
 
   const {
     attributes,
@@ -110,12 +306,12 @@ const FileItem = memo(function FileItem({
     isDragging,
   } = useDraggable({
     id: `note:${note.id}`,
-    data: { type: "note", id: note.id },
+    data: { type: "note", id: note.id, title: cleanTitle(note.title) },
   });
 
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `drop-note:${note.id}`,
-    data: { type: "folder", path: noteParentFolder },
+    data: { type: "folder", path: parentFolder },
   });
 
   useEffect(() => {
@@ -136,7 +332,7 @@ const FileItem = memo(function FileItem({
     try {
       const folder = await notesService.getNotesFolder();
       if (folder) {
-        await invoke("copy_to_clipboard", { text: `${folder}/${note.id}.md` });
+        await writeClipboardText(`${folder}/${note.id}.md`);
       }
     } catch (error) {
       console.error("Failed to copy filepath:", error);
@@ -144,7 +340,7 @@ const FileItem = memo(function FileItem({
   }, [note.id]);
 
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger asChild>
         <div
           ref={(el) => {
@@ -155,7 +351,7 @@ const FileItem = memo(function FileItem({
           }}
           {...attributes}
           {...listeners}
-          className={`flex items-center gap-1.5 py-1.5 cursor-pointer rounded-md select-none transition-colors ${
+          className={`flex items-start gap-1.5 py-1.5 cursor-pointer rounded-md select-none transition-colors ${
             isDragging
               ? "opacity-40"
               : isOver
@@ -173,13 +369,19 @@ const FileItem = memo(function FileItem({
           tabIndex={-1}
         >
           {isPinned ? (
-            <PinIcon className="w-4 h-4 stroke-[1.6] fill-current text-text-muted shrink-0" />
+            <PinIcon className="mt-0.5 w-4 h-4 stroke-[1.6] fill-current text-text-muted shrink-0" />
           ) : (
-            <NoteIcon className="w-4 h-4 stroke-[1.6] opacity-50 shrink-0" />
+            <NoteIcon className="mt-0.5 w-4 h-4 stroke-[1.6] opacity-50 shrink-0" />
           )}
-          <span className="text-sm text-text truncate">
-            {cleanTitle(note.title)}
-          </span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm text-text truncate">
+              {cleanTitle(note.title)}
+            </span>
+            <span className="text-xs text-text-muted truncate">
+              {formatDate(note.modified)}
+              {note.preview ? ` · ${note.preview}` : ""}
+            </span>
+          </div>
         </div>
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
@@ -199,13 +401,22 @@ const FileItem = memo(function FileItem({
             <CopyIcon className="w-4 h-4 stroke-[1.6]" />
             Duplicate
           </ContextMenu.Item>
-          <ContextMenu.Item
-            className={menuItemClass}
-            onSelect={handleCopyFilepath}
-          >
-            <CopyIcon className="w-4 h-4 stroke-[1.6]" />
-            Copy Filepath
-          </ContextMenu.Item>
+          {foldersEnabled && (
+            <MoveToFolderSubmenu
+              folders={folderOptions}
+              currentFolder={noteParentFolder}
+              onMove={handleMoveToFolder}
+            />
+          )}
+          {capabilities.notesFolder && (
+            <ContextMenu.Item
+              className={menuItemClass}
+              onSelect={handleCopyFilepath}
+            >
+              <CopyIcon className="w-4 h-4 stroke-[1.6]" />
+              Copy Filepath
+            </ContextMenu.Item>
+          )}
           {noteParentFolder && onMoveToParent && (
             <>
               <ContextMenu.Separator className={menuSeparatorClass} />
@@ -257,6 +468,8 @@ interface FolderItemProps {
   multiSelectedNoteIds: Set<string>;
   onNoteClick: (id: string, event: React.MouseEvent) => void;
   focusedItemKey: string | null;
+  foldersEnabled: boolean;
+  folderOptions: MoveFolderOption[];
   onCreateNoteHere: (path: string) => void;
   onNewSubfolder: (parentPath: string) => void;
   onRenameFolder: (path: string, currentName: string) => void;
@@ -265,6 +478,7 @@ interface FolderItemProps {
   onUnpinNote: (id: string) => Promise<void>;
   onDuplicateNote: (id: string) => Promise<void>;
   onDeleteNote: (id: string) => void;
+  onMoveNoteToFolder: MoveNoteToFolder;
   onMoveNoteToParent: (id: string, targetFolder: string) => void;
   onMoveFolderToParent: (path: string, targetParent: string) => void;
 }
@@ -279,6 +493,8 @@ const FolderItemComponent = memo(function FolderItem({
   multiSelectedNoteIds,
   onNoteClick,
   focusedItemKey,
+  foldersEnabled,
+  folderOptions,
   onCreateNoteHere,
   onNewSubfolder,
   onRenameFolder,
@@ -287,6 +503,7 @@ const FolderItemComponent = memo(function FolderItem({
   onUnpinNote,
   onDuplicateNote,
   onDeleteNote,
+  onMoveNoteToFolder,
   onMoveNoteToParent,
   onMoveFolderToParent,
 }: FolderItemProps) {
@@ -369,6 +586,9 @@ const FolderItemComponent = memo(function FolderItem({
                   onUnpinNote={onUnpinNote}
                   onDuplicateNote={onDuplicateNote}
                   onDeleteNote={onDeleteNote}
+                  foldersEnabled={foldersEnabled}
+                  folderOptions={folderOptions}
+                  onMoveNoteToFolder={onMoveNoteToFolder}
                   onMoveNoteToParent={onMoveNoteToParent}
                   onMoveFolderToParent={onMoveFolderToParent}
                 />
@@ -378,6 +598,10 @@ const FolderItemComponent = memo(function FolderItem({
                   key={note.id}
                   note={note}
                   depth={depth + 1}
+                  parentFolder={folder.path}
+                  foldersEnabled={foldersEnabled}
+                  folderOptions={folderOptions}
+                  onMoveToFolder={onMoveNoteToFolder}
                   isSelected={selectedNoteId === note.id}
                   isMultiSelected={multiSelectedNoteIds.has(note.id)}
                   isPinned={pinnedIds.has(note.id)}
@@ -484,7 +708,7 @@ interface FolderTreeViewProps {
 
 export function FolderTreeView({
   pinnedIds,
-  settings: _settings,
+  settings,
   multiSelectedNoteIds,
   setMultiSelectedNoteIds,
   lastClickedNoteId,
@@ -505,6 +729,8 @@ export function FolderTreeView({
     moveNote,
     moveFolder,
   } = useNotes();
+  const moveNoteToFolder = useMoveNoteToFolder();
+  const foldersEnabled = settings?.foldersEnabled === true;
 
   const [collapsedFolders, setCollapsedFolders] =
     useState<Set<string>>(loadCollapsedFolders);
@@ -537,6 +763,27 @@ export function FolderTreeView({
   const tree = useMemo(
     () => buildFolderTree(notes, pinnedIds, knownFolders),
     [notes, pinnedIds, knownFolders],
+  );
+
+  // How many notes the pending folder deletion will take with it (the backend
+  // deletes the whole subtree, so be explicit in the confirmation).
+  const deleteNoteCount = useMemo(() => {
+    if (!folderToDelete) return 0;
+    const prefix = `${folderToDelete}/`;
+    return notes.filter((note) => {
+      const folder =
+        typeof note.folder === "string"
+          ? note.folder
+          : note.id.includes("/")
+            ? note.id.substring(0, note.id.lastIndexOf("/"))
+            : "";
+      return folder === folderToDelete || folder.startsWith(prefix);
+    }).length;
+  }, [folderToDelete, notes]);
+
+  const folderOptions = useMemo(
+    () => flattenFolderOptions(knownFolders),
+    [knownFolders],
   );
 
   const handleToggleCollapse = useCallback((path: string) => {
@@ -862,6 +1109,10 @@ export function FolderTreeView({
             key={note.id}
             note={note}
             depth={0}
+            parentFolder=""
+            foldersEnabled={foldersEnabled}
+            folderOptions={folderOptions}
+            onMoveToFolder={moveNoteToFolder}
             isSelected={selectedNoteId === note.id}
             isMultiSelected={multiSelectedNoteIds.has(note.id)}
             isPinned={true}
@@ -887,6 +1138,8 @@ export function FolderTreeView({
             pinnedIds={pinnedIds}
             multiSelectedNoteIds={multiSelectedNoteIds}
             onNoteClick={handleNoteClick}
+            foldersEnabled={foldersEnabled}
+            folderOptions={folderOptions}
             onCreateNoteHere={createNoteInFolder}
             onNewSubfolder={handleNewSubfolder}
             onRenameFolder={handleRenameFolder}
@@ -895,6 +1148,7 @@ export function FolderTreeView({
             onUnpinNote={unpinNote}
             onDuplicateNote={duplicateNote}
             onDeleteNote={openDeleteNoteDialog}
+            onMoveNoteToFolder={moveNoteToFolder}
             onMoveNoteToParent={moveNote}
             onMoveFolderToParent={moveFolder}
           />
@@ -906,6 +1160,10 @@ export function FolderTreeView({
             key={note.id}
             note={note}
             depth={0}
+            parentFolder=""
+            foldersEnabled={foldersEnabled}
+            folderOptions={folderOptions}
+            onMoveToFolder={moveNoteToFolder}
             isSelected={selectedNoteId === note.id}
             isMultiSelected={multiSelectedNoteIds.has(note.id)}
             isPinned={false}
@@ -925,8 +1183,11 @@ export function FolderTreeView({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete folder?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the folder and all notes inside it.
-              This action cannot be undone.
+              This will permanently delete the folder, its subfolders and{" "}
+              {deleteNoteCount === 1
+                ? "1 note"
+                : `${deleteNoteCount} notes`}{" "}
+              inside it. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

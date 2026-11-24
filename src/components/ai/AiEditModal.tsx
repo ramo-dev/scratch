@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, type KeyboardEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import {
   SpinnerIcon,
   ClaudeIcon,
@@ -160,6 +161,8 @@ export function AiEditModal({
     // Escape is handled by the global handleEscape listener
   };
 
+  // Desktop-only: browser sessions never offer AI editing.
+  if (!capabilities.ai) return null;
   if (!open) return null;
 
   return (

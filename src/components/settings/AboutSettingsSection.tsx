@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
+import { getAppVersion, openUrl } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import { toast } from "sonner";
 import { showUpdateToast } from "../../App";
 import { Button } from "../ui";
@@ -11,7 +11,7 @@ export function AboutSettingsSection() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useEffect(() => {
-    getVersion()
+    getAppVersion()
       .then(setAppVersion)
       .catch(() => {});
   }, []);
@@ -29,7 +29,7 @@ export function AboutSettingsSection() {
 
   const handleOpenUrl = async (url: string) => {
     try {
-      await invoke("open_url_safe", { url });
+      await openUrl(url);
     } catch (err) {
       console.error("Failed to open URL:", err);
       toast.error(err instanceof Error ? err.message : "Failed to open URL");
@@ -42,27 +42,30 @@ export function AboutSettingsSection() {
       <section className="pb-2">
         <h2 className="text-xl font-medium mb-0.5">Version</h2>
         <p className="text-sm text-text-muted mb-4">
-          You are currently using Scratch v{appVersion || "..."}
+          You are currently using Scratch{" "}
+          {capabilities.isWeb ? "(web)" : `v${appVersion || "..."}`}
         </p>
-        <Button
-          onClick={handleCheckForUpdates}
-          disabled={checkingUpdate}
-          variant="outline"
-          size="md"
-          className="gap-1.25"
-        >
-          {checkingUpdate ? (
-            <>
-              <SpinnerIcon className="w-4.5 h-4.5 stroke-[1.5] animate-spin" />
-              Checking...
-            </>
-          ) : (
-            <>
-              <RefreshCwIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-              Check for Updates
-            </>
-          )}
-        </Button>
+        {capabilities.updater && (
+          <Button
+            onClick={handleCheckForUpdates}
+            disabled={checkingUpdate}
+            variant="outline"
+            size="md"
+            className="gap-1.25"
+          >
+            {checkingUpdate ? (
+              <>
+                <SpinnerIcon className="w-4.5 h-4.5 stroke-[1.5] animate-spin" />
+                Checking...
+              </>
+            ) : (
+              <>
+                <RefreshCwIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+                Check for Updates
+              </>
+            )}
+          </Button>
+        )}
       </section>
 
       {/* Divider */}

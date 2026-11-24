@@ -5,6 +5,7 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  useDroppable,
   useSensor,
   useSensors,
   type DragStartEvent,
@@ -24,11 +25,50 @@ import {
   NoteIcon,
 } from "../icons";
 import { mod, shift, isMac, isWindows } from "../../lib/platform";
+import { capabilities } from "../../lib/capabilities";
+import { cn } from "../../lib/utils";
 import * as notesService from "../../services/notes";
 import { FolderNameDialog } from "../notes/FolderNameDialog";
 
 interface SidebarProps {
   onOpenSettings?: () => void;
+}
+
+/**
+ * The "Notes" header doubles as the root/"All Notes" drop target so a note can
+ * always be dragged back to the top level (even when there are no root notes
+ * left to drop onto). Must live inside the DndContext to register.
+ */
+function RootDropTarget({
+  className,
+  children,
+}: {
+  className: string;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: "drop-root",
+    data: { type: "folder", path: "" },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      data-dnd-root
+      className={cn(
+        "relative",
+        className,
+        isOver && "bg-accent/10 ring-1 ring-inset ring-accent",
+      )}
+    >
+      {children}
+      {isOver && (
+        <span className="pointer-events-none absolute left-1/2 top-full z-20 -translate-x-1/2 whitespace-nowrap rounded-md border border-accent bg-bg px-2 py-0.5 text-2xs font-medium text-text shadow-sm">
+          Move to All Notes
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function Sidebar({ onOpenSettings }: SidebarProps) {
@@ -70,7 +110,8 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       const leaf = noteId.includes("/")
         ? noteId.substring(noteId.lastIndexOf("/") + 1)
         : noteId;
-      setDragLabel(leaf);
+      // Web note ids are opaque UUIDs; the row passes its title along instead.
+      setDragLabel(typeof data.title === "string" && data.title ? data.title : leaf);
 
       // Multi-select: if dragged note is in selection, drag all; otherwise reset
       const selected = multiSelectedRef.current!;
@@ -103,6 +144,24 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
 
       const targetFolder = overData.path as string;
 
+      // The SQLite backend keeps note ids opaque (the folder is a column on the
+      // note), so deriving the source folder from the id only works on desktop.
+      const noteSourceFolder = (noteId: string): string | null => {
+        if (capabilities.isWeb) return null;
+        const lastSlash = noteId.lastIndexOf("/");
+        return lastSlash > 0 ? noteId.substring(0, lastSlash) : "";
+      };
+
+      // Web keeps ids stable and exposes `folder`, so a move can be confirmed.
+      // Desktop renames the file (a re-read of the old id would fail).
+      const confirmNoteMove = async (noteId: string) => {
+        if (!capabilities.isWeb) return;
+        const moved = await notesService.readNote(noteId);
+        if (moved.folder != null && moved.folder !== targetFolder) {
+          throw new Error("The note was not moved");
+        }
+      };
+
       try {
         if (activeData.type === "note") {
           const noteId = activeData.id as string;
@@ -110,17 +169,15 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
 
           // Batch move if multi-selected
           if (selected.has(noteId) && selected.size > 1) {
-            const noteIds = Array.from(selected).filter((id) => {
-              const parent = id.includes("/")
-                ? id.substring(0, id.lastIndexOf("/"))
-                : "";
-              return parent !== targetFolder;
-            });
+            const noteIds = Array.from(selected).filter(
+              (id) => noteSourceFolder(id) !== targetFolder,
+            );
             if (noteIds.length === 0) return;
             let failures = 0;
             for (const id of noteIds) {
               try {
                 await moveNote(id, targetFolder);
+                await confirmNoteMove(id);
               } catch {
                 failures++;
               }
@@ -130,11 +187,9 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
             }
             setMultiSelectedNoteIds(new Set());
           } else {
-            const noteParent = noteId.includes("/")
-              ? noteId.substring(0, noteId.lastIndexOf("/"))
-              : "";
-            if (noteParent === targetFolder) return;
+            if (noteSourceFolder(noteId) === targetFolder) return;
             await moveNote(noteId, targetFolder);
+            await confirmNoteMove(noteId);
             setMultiSelectedNoteIds(new Set());
           }
         } else if (activeData.type === "folder") {
@@ -159,7 +214,11 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
         }
       } catch (error) {
         console.error("Failed to move item:", error);
-        toast.error("Failed to move item");
+        toast.error(
+          `Failed to move item: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       }
     },
     [moveNote, moveFolder],
@@ -313,7 +372,9 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     <div className="relative w-full h-full bg-bg-secondary border-r border-border flex flex-col select-none">
       {/* Drag region */}
       {!isWindows && <div className="h-11 shrink-0" data-tauri-drag-region></div>}
-      <div className={`flex items-center justify-between pl-4 pr-3 pb-2 border-b border-border shrink-0${isWindows ? " pt-2" : ""}`}>
+      <RootDropTarget
+        className={`flex items-center justify-between pl-4 pr-3 pb-2 border-b border-border shrink-0${isWindows ? " pt-2" : ""}`}
+      >
         <div className="flex items-center gap-1">
           <div className="font-medium text-base">Notes</div>
           <div className="text-text-muted font-medium text-2xs min-w-4.75 h-4.75 flex items-center justify-center px-1 bg-bg-muted rounded-sm mt-0.5 pt-px">
@@ -382,7 +443,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
             </IconButton>
           )}
         </div>
-      </div>
+      </RootDropTarget>
       {/* Scrollable area with search and notes */}
       <div className="flex-1 overflow-y-auto">
         {/* Search - sticky at top */}

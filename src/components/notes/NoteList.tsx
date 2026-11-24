@@ -1,5 +1,7 @@
 import { useCallback, useMemo, memo, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useDraggable } from "@dnd-kit/core";
+import { writeClipboardText } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useNotes } from "../../context/NotesContext";
 import {
@@ -14,8 +16,17 @@ import {
   AlertDialogTitle,
 } from "../ui";
 import { cleanTitle } from "../../lib/utils";
+import { formatDate } from "../../lib/formatDate";
 import * as notesService from "../../services/notes";
-import { FolderTreeView } from "./FolderTreeView";
+import {
+  FolderTreeView,
+  MoveToFolderSubmenu,
+  flattenFolderOptions,
+  useMoveNoteToFolder,
+  useNoteFolder,
+  type MoveFolderOption,
+  type MoveNoteToFolder,
+} from "./FolderTreeView";
 import {
   PinIcon,
   CopyIcon,
@@ -28,40 +39,7 @@ const menuItemClass =
 
 const menuSeparatorClass = "h-px bg-border my-1";
 
-function formatDate(timestamp: number): string {
-  const date = new Date(timestamp * 1000);
-  const now = new Date();
 
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate()
-  );
-  const startOfYesterday = new Date(startOfToday.getTime() - 86400000);
-
-  if (date >= startOfToday) {
-    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  if (date >= startOfYesterday) {
-    return "Yesterday";
-  }
-
-  const daysAgo =
-    Math.floor((startOfToday.getTime() - date.getTime()) / 86400000) + 1;
-  if (daysAgo <= 6) {
-    return `${daysAgo} days ago`;
-  }
-
-  if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
-  }
-
-  return date.toLocaleDateString([], {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 // Memoized note item component (used in flat list)
 interface NoteItemProps {
@@ -129,6 +107,9 @@ interface NoteItemWithMenuProps {
   title: string;
   preview?: string;
   modified: number;
+  foldersEnabled: boolean;
+  folderOptions: MoveFolderOption[];
+  onMoveToFolder: MoveNoteToFolder;
   isSelected: boolean;
   isPinned: boolean;
   onSelect: (id: string) => void;
@@ -144,6 +125,9 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
   title,
   preview,
   modified,
+  foldersEnabled,
+  folderOptions,
+  onMoveToFolder,
   isSelected,
   isPinned,
   onSelect,
@@ -153,6 +137,42 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
   onDelete,
   onRefreshSettings,
 }: NoteItemWithMenuProps) {
+  // Desktop encodes the folder in the id; the backend exposes it on the note.
+  const fallbackFolder = useMemo(() => {
+    const lastSlash = id.lastIndexOf("/");
+    return lastSlash > 0 ? id.substring(0, lastSlash) : "";
+  }, [id]);
+  const { folder: noteFolder, refreshFolder } = useNoteFolder(
+    id,
+    fallbackFolder,
+    foldersEnabled,
+  );
+
+  const handleMenuOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) refreshFolder();
+    },
+    [refreshFolder],
+  );
+
+  const handleMoveToFolder = useCallback(
+    (targetFolder: string) => {
+      onMoveToFolder(id, targetFolder, noteFolder);
+    },
+    [id, noteFolder, onMoveToFolder],
+  );
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setDragRef,
+    isDragging,
+  } = useDraggable({
+    id: `note:${id}`,
+    data: { type: "note", id, title: cleanTitle(title) },
+    disabled: !foldersEnabled,
+  });
+
   const handlePin = useCallback(async () => {
     try {
       await (isPinned ? onUnpin(id) : onPin(id));
@@ -167,7 +187,7 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
       const folder = await notesService.getNotesFolder();
       if (folder) {
         const filepath = `${folder}/${id}.md`;
-        await invoke("copy_to_clipboard", { text: filepath });
+        await writeClipboardText(filepath);
       }
     } catch (error) {
       console.error("Failed to copy filepath:", error);
@@ -175,9 +195,14 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
   }, [id]);
 
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger asChild>
-        <div>
+        <div
+          ref={setDragRef}
+          {...(foldersEnabled ? attributes : {})}
+          {...(foldersEnabled ? listeners : {})}
+          className={isDragging ? "opacity-40" : undefined}
+        >
           <NoteItem
             id={id}
             title={title}
@@ -202,13 +227,22 @@ const NoteItemWithMenu = memo(function NoteItemWithMenu({
             <CopyIcon className="w-4 h-4 stroke-[1.6]" />
             Duplicate
           </ContextMenu.Item>
-          <ContextMenu.Item
-            className={menuItemClass}
-            onSelect={handleCopyFilepath}
-          >
-            <CopyIcon className="w-4 h-4 stroke-[1.6]" />
-            Copy Filepath
-          </ContextMenu.Item>
+          {foldersEnabled && (
+            <MoveToFolderSubmenu
+              folders={folderOptions}
+              currentFolder={noteFolder}
+              onMove={handleMoveToFolder}
+            />
+          )}
+          {capabilities.notesFolder && (
+            <ContextMenu.Item
+              className={menuItemClass}
+              onSelect={handleCopyFilepath}
+            >
+              <CopyIcon className="w-4 h-4 stroke-[1.6]" />
+              Copy Filepath
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item
             className={
@@ -255,7 +289,11 @@ export function NoteList({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [folderPaths, setFolderPaths] = useState<string[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
+  const moveNoteToFolder = useMoveNoteToFolder();
+
+  const foldersEnabled = settings?.foldersEnabled === true;
 
   // Load settings when notes change
   useEffect(() => {
@@ -266,6 +304,25 @@ export function NoteList({
         console.error("Failed to load settings:", error);
       });
   }, [notes]);
+
+  // Load folder destinations for the "Move to folder…" menu
+  useEffect(() => {
+    if (!foldersEnabled) {
+      setFolderPaths([]);
+      return;
+    }
+    notesService
+      .listFolders()
+      .then(setFolderPaths)
+      .catch((error) => {
+        console.error("Failed to load folders:", error);
+      });
+  }, [notes, foldersEnabled]);
+
+  const folderOptions = useMemo(
+    () => flattenFolderOptions(folderPaths),
+    [folderPaths]
+  );
 
   // Calculate pinned IDs set for efficient lookup
   const pinnedIds = useMemo(
@@ -330,7 +387,6 @@ export function NoteList({
       window.removeEventListener("request-delete-note", handleRequestDelete);
   }, [openDeleteDialogForNote]);
 
-  const foldersEnabled = settings?.foldersEnabled === true;
   const isSearching = searchQuery.trim().length > 0;
 
   if (isLoading && notes.length === 0) {
@@ -410,6 +466,9 @@ export function NoteList({
             title={item.title}
             preview={item.preview}
             modified={item.modified}
+            foldersEnabled={foldersEnabled}
+            folderOptions={folderOptions}
+            onMoveToFolder={moveNoteToFolder}
             isSelected={selectedNoteId === item.id}
             isPinned={pinnedIds.has(item.id)}
             onSelect={selectNote}

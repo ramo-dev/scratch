@@ -8,7 +8,8 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/bridge";
+import { capabilities } from "../lib/capabilities";
 import type { Note, NoteMetadata } from "../types/note";
 import * as notesService from "../services/notes";
 import type { SearchResult } from "../services/notes";
@@ -117,13 +118,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       // Set selected ID immediately for responsive UI
       setSelectedNoteId(id);
       setHasExternalChanges(false);
-      // Expand parent folders so the note is visible in the tree
-      const lastSlash = id.lastIndexOf("/");
-      if (lastSlash > 0) {
+      // Expand parent folders so the note is visible in the tree. The web
+      // backend reports the folder explicitly (ids are UUIDs, not paths).
+      const metadataFolder = notesRef.current.find((note) => note.id === id)?.folder;
+      const parentFolder =
+        typeof metadataFolder === "string"
+          ? metadataFolder
+          : id.includes("/")
+            ? id.substring(0, id.lastIndexOf("/"))
+            : "";
+      if (parentFolder) {
         window.dispatchEvent(
-          new CustomEvent("expand-folder", {
-            detail: id.substring(0, lastSlash),
-          }),
+          new CustomEvent("expand-folder", { detail: parentFolder }),
         );
       }
       const note = await notesService.readNote(id);
@@ -149,13 +155,18 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const createNote = useCallback(async () => {
     try {
-      // Derive target folder from the selected note's parent path
+      // Create the new note in the same folder as the selected note.
       let targetFolder: string | undefined;
       if (selectedNoteIdRef.current) {
-        const lastSlash = selectedNoteIdRef.current.lastIndexOf("/");
-        if (lastSlash > 0) {
-          targetFolder = selectedNoteIdRef.current.substring(0, lastSlash);
-        }
+        const selectedId = selectedNoteIdRef.current;
+        const metadataFolder = notesRef.current.find((note) => note.id === selectedId)?.folder;
+        const folder =
+          typeof metadataFolder === "string"
+            ? metadataFolder
+            : selectedId.includes("/")
+              ? selectedId.substring(0, selectedId.lastIndexOf("/"))
+              : "";
+        if (folder) targetFolder = folder;
       }
       const note = await notesService.createNote(targetFolder);
       selectRequestIdRef.current += 1;
@@ -618,8 +629,12 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     init();
   }, []);
 
-  // Listen for file change events and notify if current note changed externally
+  // Listen for file change events and notify if current note changed externally.
+  // The server has no external file surface (the SQLite DB is the source of truth),
+  // so the browser keeps its state fresh from its own mutations and skips this.
   useEffect(() => {
+    if (capabilities.isWeb) return;
+
     let isCancelled = false;
     let unlisten: (() => void) | undefined;
 

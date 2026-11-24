@@ -7,7 +7,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, writeClipboardText } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import { toast } from "sonner";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -118,7 +119,7 @@ export function CommandPalette({
   }, [open, currentNote?.id]);
 
   useEffect(() => {
-    if (!open || !currentNote) {
+    if (!open || !currentNote || !capabilities.ai) {
       setAvailableAiProviders([]);
       return;
     }
@@ -172,7 +173,7 @@ export function CommandPalette({
     if (currentNote) {
       const isPinned =
         settings?.pinnedNoteIds?.includes(currentNote.id) || false;
-      const aiCommands: Command[] = onOpenAiModal
+      const aiCommands: Command[] = capabilities.ai && onOpenAiModal
         ? availableAiProviders.map((provider) => {
             const action = () => {
               onOpenAiModal(provider);
@@ -267,7 +268,7 @@ export function CommandPalette({
           icon: <CopyIcon className="w-4.5 h-4.5 stroke-[1.5]" />,
           action: async () => {
             try {
-              await invoke("copy_to_clipboard", { text: currentNote.content });
+              await writeClipboardText(currentNote.content);
               toast.success("Copied as Markdown");
               onClose();
             } catch (error) {
@@ -283,7 +284,7 @@ export function CommandPalette({
           action: async () => {
             try {
               const plainText = plainTextFromMarkdown(currentNote.content);
-              await invoke("copy_to_clipboard", { text: plainText });
+              await writeClipboardText(plainText);
               toast.success("Copied as plain text");
               onClose();
             } catch (error) {
@@ -303,7 +304,7 @@ export function CommandPalette({
                 return;
               }
               const html = editorRef.current.getHTML();
-              await invoke("copy_to_clipboard", { text: html });
+              await writeClipboardText(html);
               toast.success("Copied as HTML");
               onClose();
             } catch (error) {
@@ -369,7 +370,7 @@ export function CommandPalette({
     }
 
     // Add git commands when git integration is visible and initialized
-    if (gitEnabled && gitAvailable && status?.isRepo) {
+    if (capabilities.git && gitEnabled && gitAvailable && status?.isRepo) {
       const hasChanges = (status?.changedCount ?? 0) > 0;
       const canSync = status?.hasRemote && status?.hasUpstream && !isSyncing;
 
@@ -432,8 +433,8 @@ export function CommandPalette({
       },
     );
 
-    // Open notes folder
-    if (notesFolder) {
+    // Open notes folder (desktop only)
+    if (capabilities.revealNotesFolder && notesFolder) {
       baseCommands.push({
         id: "open-folder",
         label: "Open Notes Folder",

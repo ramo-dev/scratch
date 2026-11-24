@@ -8,11 +8,14 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../lib/bridge";
+import { capabilities } from "../lib/capabilities";
 import * as gitService from "../services/git";
 import * as notesService from "../services/notes";
 import type { GitStatus } from "../services/git";
 import { useNotesData } from "./NotesContext";
+
+const GIT_UNAVAILABLE_MESSAGE = "Git isn't available in the browser";
 
 interface GitContextValue {
   // State
@@ -71,7 +74,7 @@ export function GitProvider({ children }: { children: ReactNode }) {
   gitEnabledRef.current = gitEnabled;
 
   const refreshStatus = useCallback(async () => {
-    if (!notesFolder || !gitEnabled) return;
+    if (!capabilities.git || !notesFolder || !gitEnabled) return;
 
     // Prevent concurrent refreshes from piling up
     if (refreshInFlightRef.current) return;
@@ -113,6 +116,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
 
   const setGitEnabled = useCallback(
     async (enabled: boolean) => {
+      if (!capabilities.git) {
+        setLastError(GIT_UNAVAILABLE_MESSAGE);
+        return false;
+      }
       if (!notesFolder) return false;
       if (enabled === gitEnabled) return true;
 
@@ -152,6 +159,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   );
 
   const initRepo = useCallback(async () => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     try {
       await gitService.initGitRepo();
       await refreshStatus();
@@ -163,6 +174,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const commit = useCallback(async (message: string) => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsCommitting(true);
     try {
       const result = await gitService.gitCommit(message);
@@ -181,6 +196,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const push = useCallback(async () => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsPushing(true);
     try {
       const result = await gitService.gitPush();
@@ -199,6 +218,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const pull = useCallback(async (): Promise<string | false> => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsPulling(true);
     try {
       const result = await gitService.gitPull();
@@ -217,6 +240,7 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const sync = useCallback(async (): Promise<{ ok: true; message: string } | { ok: false; error: string }> => {
+    if (!capabilities.git) return { ok: false, error: GIT_UNAVAILABLE_MESSAGE };
     setIsSyncing(true);
     try {
       // Step 1: Pull from remote
@@ -258,6 +282,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const addRemote = useCallback(async (url: string) => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsAddingRemote(true);
     try {
       const result = await gitService.addRemote(url);
@@ -276,6 +304,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const setRemoteUrl = useCallback(async (url: string) => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsAddingRemote(true);
     try {
       const result = await gitService.setRemoteUrl(url);
@@ -294,6 +326,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const removeRemote = useCallback(async () => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsAddingRemote(true);
     try {
       const result = await gitService.removeRemote();
@@ -312,6 +348,10 @@ export function GitProvider({ children }: { children: ReactNode }) {
   }, [refreshStatus]);
 
   const pushWithUpstream = useCallback(async () => {
+    if (!capabilities.git) {
+      setLastError(GIT_UNAVAILABLE_MESSAGE);
+      return false;
+    }
     setIsPushing(true);
     try {
       const result = await gitService.pushWithUpstream();
@@ -335,12 +375,22 @@ export function GitProvider({ children }: { children: ReactNode }) {
 
   // Check git availability on mount
   useEffect(() => {
+    if (!capabilities.git) {
+      setGitAvailable(false);
+      return;
+    }
     gitService.isGitAvailable().then(setGitAvailable);
   }, []);
 
   // Load per-folder git visibility setting
   // If explicitly set in settings, use that. Otherwise auto-detect: enable if the folder is a git repo.
   useEffect(() => {
+    if (!capabilities.git) {
+      settingsReadRequestIdRef.current += 1;
+      setGitEnabledState(false);
+      setIsUpdatingGitEnabled(false);
+      return;
+    }
     if (!notesFolder) {
       settingsReadRequestIdRef.current += 1;
       setGitEnabledState(false);
@@ -405,7 +455,13 @@ export function GitProvider({ children }: { children: ReactNode }) {
   // Fetch is separated from status to keep status checks fast and offline-friendly
   // Uses recursive setTimeout to prevent overlapping runs on slow networks
   useEffect(() => {
-    if (!notesFolder || !gitAvailable || !gitEnabled || !status?.hasRemote) {
+    if (
+      !capabilities.git ||
+      !notesFolder ||
+      !gitAvailable ||
+      !gitEnabled ||
+      !status?.hasRemote
+    ) {
       return;
     }
 
@@ -433,6 +489,9 @@ export function GitProvider({ children }: { children: ReactNode }) {
   // Refresh status on file changes (debounced via existing file watcher)
   // Uses a ref so the listener is registered only once
   useEffect(() => {
+    // Git is desktop-only: never register a listener or issue git calls in the browser.
+    if (!capabilities.git) return;
+
     let unlisten: (() => void) | undefined;
     let debounceTimer: number | undefined;
 

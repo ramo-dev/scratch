@@ -1,6 +1,7 @@
 import { useTheme, defaultThemeColors } from "../../context/ThemeContext";
 import { Button, CodeCopyButton, IconButton, Input, Select } from "../ui";
 import { ColorPicker } from "../ui/ColorPicker";
+import { ThemeTokensCard } from "./ThemeTokensDialog";
 import type {
   FontFamily,
   TextDirection,
@@ -178,6 +179,11 @@ export function AppearanceSettingsSection() {
 
       {/* Divider */}
       <div className="border-t border-border border-dashed" />
+
+      {/* Theme tokens (shadcn/tweakcn paste) */}
+      <section className="pb-2">
+        <ThemeTokensCard />
+      </section>
 
       {/* Typography Section */}
       <section>

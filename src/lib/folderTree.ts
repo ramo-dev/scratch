@@ -41,13 +41,18 @@ export function buildFolderTree(
   }
 
   for (const note of notes) {
-    const lastSlash = note.id.lastIndexOf("/");
-    if (lastSlash === -1) {
+    // The web backend sends an explicit folder because ids are opaque UUIDs;
+    // the desktop app still encodes the folder in a path-like id.
+    const folderPath =
+      typeof note.folder === "string"
+        ? note.folder
+        : note.id.includes("/")
+          ? note.id.substring(0, note.id.lastIndexOf("/"))
+          : "";
+    if (!folderPath) {
       rootNotes.push(note);
     } else {
-      const folderPath = note.id.substring(0, lastSlash);
-      const folder = ensureFolder(folderPath);
-      folder.notes.push(note);
+      ensureFolder(folderPath).notes.push(note);
     }
   }
 

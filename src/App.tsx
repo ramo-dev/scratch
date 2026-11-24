@@ -2,7 +2,13 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { NotesProvider, useNotes } from "./context/NotesContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
-import { listen } from "@tauri-apps/api/event";
+import {
+  checkForUpdate,
+  closeCurrentWindow,
+  listen,
+  type UpdateInfo,
+} from "./lib/bridge";
+import { capabilities } from "./lib/capabilities";
 import { GitProvider } from "./context/GitContext";
 import { TooltipProvider, Toaster } from "./components/ui";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -24,11 +30,6 @@ import { AiEditModal } from "./components/ai/AiEditModal";
 import { AiResponseToast } from "./components/ai/AiResponseToast";
 import { KeyboardShortcutsModal } from "./components/shortcuts/KeyboardShortcutsModal";
 import { PreviewApp } from "./components/preview/PreviewApp";
-import {
-  check as checkForUpdate,
-  type Update,
-} from "@tauri-apps/plugin-updater";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as aiService from "./services/ai";
 import type { AiProvider } from "./services/ai";
 import { isMac, isWindows } from "./lib/platform";
@@ -463,7 +464,17 @@ function AppContent() {
   }
 
   if (!notesFolder) {
-    return <FolderPicker />;
+    if (capabilities.notesFolder) return <FolderPicker />;
+    // The web server always reports a notes folder, so reaching this state
+    // means the backend is unreachable. Never show the native folder picker
+    // in a browser.
+    return (
+      <div className="h-full min-h-0 flex items-center justify-center bg-bg-secondary">
+        <div className="text-text-muted text-sm font-medium">
+          Unable to load your notes. Is the Scratch server running?
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -514,24 +525,30 @@ function AppContent() {
         onClose={handleClosePalette}
         onOpenSettings={toggleSettings}
         onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenAiModal={(provider) => {
-          setAiProvider(provider);
-          setAiModalOpen(true);
-        }}
+        onOpenAiModal={
+          capabilities.ai
+            ? (provider) => {
+                setAiProvider(provider);
+                setAiModalOpen(true);
+              }
+            : undefined
+        }
         focusMode={focusMode}
         onToggleFocusMode={toggleFocusMode}
         editorRef={editorRef}
       />
-      <AiEditModal
-        open={aiModalOpen}
-        provider={aiProvider}
-        onBack={handleBackToPalette}
-        onExecute={handleAiEdit}
-        isExecuting={aiEditing}
-      />
+      {capabilities.ai && (
+        <AiEditModal
+          open={aiModalOpen}
+          provider={aiProvider}
+          onBack={handleBackToPalette}
+          onExecute={handleAiEdit}
+          isExecuting={aiEditing}
+        />
+      )}
 
       {/* AI Editing Overlay */}
-      {aiEditing && (
+      {capabilities.ai && aiEditing && (
         <div className="fixed inset-0 bg-bg/50 backdrop-blur-sm z-50 flex items-center justify-center">
           <div className="flex items-center gap-2">
             {aiProvider === "codex" ? (
@@ -593,7 +610,7 @@ function UpdateToast({
   update,
   toastId,
 }: {
-  update: Update;
+  update: UpdateInfo;
   toastId: string | number;
 }) {
   const [installing, setInstalling] = useState(false);
@@ -643,7 +660,7 @@ function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "w") {
         e.preventDefault();
-        getCurrentWindow().close().catch(console.error);
+        closeCurrentWindow().catch(console.error);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -656,15 +673,15 @@ function App() {
     document.documentElement.classList.add(`platform-${os}`);
   }, []);
 
-  // Check for app updates on startup (folder mode only)
+  // Check for app updates on startup (desktop folder mode only)
   useEffect(() => {
-    if (isPreview) return;
+    if (isPreview || !capabilities.updater) return;
     const timer = setTimeout(() => showUpdateToast(), 3000);
     return () => clearTimeout(timer);
   }, [isPreview]);
 
   // Preview mode: lightweight editor without sidebar, search, git
-  if (isPreview && previewFile) {
+  if (isPreview && previewFile && capabilities.previewWindow) {
     return (
       <ThemeProvider>
         <Toaster />

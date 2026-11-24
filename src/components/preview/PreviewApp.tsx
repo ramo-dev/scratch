@@ -1,6 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { closeCurrentWindow, listen } from "../../lib/bridge";
 import { toast } from "sonner";
 import { Editor, type PreviewModeData } from "../editor/Editor";
 import * as filesService from "../../services/files";
@@ -164,7 +163,7 @@ export function PreviewApp({ filePath }: PreviewAppProps) {
     try {
       await filesService.importFileToFolder(filePath);
       // Backend emits select-note + focuses main window; close this preview
-      await getCurrentWindow().close();
+      await closeCurrentWindow();
     } catch (error) {
       console.error("Failed to save to folder:", error);
       toast.error(`Failed to save to folder: ${error}`);

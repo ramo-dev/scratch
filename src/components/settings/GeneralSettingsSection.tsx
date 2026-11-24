@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, openUrl } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import { toast } from "sonner";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -150,7 +151,7 @@ export function GeneralSettingsSection() {
 
   const handleOpenUrl = async (url: string) => {
     try {
-      await invoke("open_url_safe", { url });
+      await openUrl(url);
     } catch (err) {
       console.error("Failed to open URL:", err);
       toast.error(err instanceof Error ? err.message : "Failed to open URL");
@@ -244,48 +245,52 @@ export function GeneralSettingsSection() {
 
   return (
     <div className="space-y-8 py-8">
-      {/* Folder Location */}
-      <section className="pb-2">
-        <h2 className="text-xl font-medium mb-0.5">Folder Location</h2>
-        <p className="text-sm text-text-muted mb-4">
-          Your notes are stored as markdown files in this folder
-        </p>
-        <div className="flex items-center gap-2.5 p-2.5 rounded-[10px] border border-border mb-2.5">
-          <div className="p-2 rounded-md bg-bg-muted">
-            <FolderIcon className="w-4.5 h-4.5 stroke-[1.5] text-text-muted" />
-          </div>
-          <p
-            className="text-sm text-text-muted truncate"
-            title={notesFolder || undefined}
-          >
-            {formatPath(notesFolder)}
-          </p>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            onClick={handleChangeFolder}
-            variant="outline"
-            size="md"
-            className="gap-1.25"
-          >
-            <FoldersIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-            Change Folder
-          </Button>
-          {notesFolder && (
-            <Button
-              onClick={handleOpenFolder}
-              variant="ghost"
-              size="md"
-              className="gap-1.25 text-text"
-            >
-              Open Folder
-            </Button>
-          )}
-        </div>
-      </section>
+      {/* Folder Location — desktop only: the browser has no notes folder path */}
+      {capabilities.notesFolder && (
+        <>
+          <section className="pb-2">
+            <h2 className="text-xl font-medium mb-0.5">Folder Location</h2>
+            <p className="text-sm text-text-muted mb-4">
+              Your notes are stored as markdown files in this folder
+            </p>
+            <div className="flex items-center gap-2.5 p-2.5 rounded-[10px] border border-border mb-2.5">
+              <div className="p-2 rounded-md bg-bg-muted">
+                <FolderIcon className="w-4.5 h-4.5 stroke-[1.5] text-text-muted" />
+              </div>
+              <p
+                className="text-sm text-text-muted truncate"
+                title={notesFolder || undefined}
+              >
+                {formatPath(notesFolder)}
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                onClick={handleChangeFolder}
+                variant="outline"
+                size="md"
+                className="gap-1.25"
+              >
+                <FoldersIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+                Change Folder
+              </Button>
+              {capabilities.revealNotesFolder && notesFolder && (
+                <Button
+                  onClick={handleOpenFolder}
+                  variant="ghost"
+                  size="md"
+                  className="gap-1.25 text-text"
+                >
+                  Open Folder
+                </Button>
+              )}
+            </div>
+          </section>
 
-      {/* Divider */}
-      <div className="border-t border-border border-dashed" />
+          {/* Divider */}
+          <div className="border-t border-border border-dashed" />
+        </>
+      )}
 
       {/* Folders Section */}
       <section className="pb-2">
@@ -303,370 +308,375 @@ export function GeneralSettingsSection() {
         </div>
       </section>
 
-      {/* Divider */}
-      <div className="border-t border-border border-dashed" />
+      {/* Git Section — desktop only */}
+      {capabilities.git && (
+        <>
+          {/* Divider */}
+          <div className="border-t border-border border-dashed" />
 
-      {/* Git Section */}
-      <section className="pb-2 flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-6">
-          <div className="flex flex-col gap-0.75">
-            <h2 className="text-xl font-medium">Version Control</h2>
-            <p className="text-sm text-text-muted max-w-lg">
-              Track changes and store backups of your notes using Git
-            </p>
-          </div>
-          <div className="flex gap-1 p-1 rounded-[10px] border border-border">
-            <Button
-              onClick={() => handleToggleGitEnabled(false)}
-              variant={!gitEnabled ? "primary" : "ghost"}
-              size="xs"
-              disabled={isUpdatingGitEnabled}
-            >
-              Off
-            </Button>
-            <Button
-              onClick={() => handleToggleGitEnabled(true)}
-              variant={gitEnabled ? "primary" : "ghost"}
-              size="xs"
-              disabled={isUpdatingGitEnabled}
-            >
-              On
-            </Button>
-          </div>
-        </div>
-        {!gitEnabled ? null : !gitAvailable ? (
-          <div className="bg-bg-secondary rounded-[10px] border border-border p-4">
-            <p className="text-sm text-text-muted">
-              Git is not available on this system.{" "}
-              <a
-                href="https://git-scm.com/downloads"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-text-muted border-b border-text-muted/50 hover:text-text hover:border-text cursor-pointer transition-colors"
-              >
-                Install Git
-              </a>{" "}
-              to enable version control.
-            </p>
-          </div>
-        ) : isLoading ? (
-          <div className="rounded-[10px] border border-border p-4 flex items-center justify-center">
-            <SpinnerIcon className="w-4.5 h-4.5 stroke-[1.5] animate-spin text-text-muted" />
-          </div>
-        ) : !status?.isRepo ? (
-          <div className="bg-bg-secondary rounded-[10px] border border-border p-4">
-            <p className="text-sm text-text-muted mb-2">
-              Enable Git to track changes to your notes with version control.
-              Your changes will be tracked automatically and you can commit and
-              push from the sidebar.
-            </p>
-            <Button
-              onClick={initRepo}
-              disabled={isLoading}
-              variant="outline"
-              size="md"
-            >
-              Initialize Git Repository
-            </Button>
-          </div>
-        ) : (
-          <>
-            <div className="rounded-[10px] border border-border p-4 space-y-2.5">
-              {/* Branch status */}
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-text font-medium">Status</span>
-                <span className="text-sm text-text-muted">
-                  {status.currentBranch
-                    ? `On branch ${status.currentBranch}`
-                    : "Git enabled"}
-                </span>
+          {/* Git Section */}
+          <section className="pb-2 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-6">
+              <div className="flex flex-col gap-0.75">
+                <h2 className="text-xl font-medium">Version Control</h2>
+                <p className="text-sm text-text-muted max-w-lg">
+                  Track changes and store backups of your notes using Git
+                </p>
               </div>
+              <div className="flex gap-1 p-1 rounded-[10px] border border-border">
+                <Button
+                  onClick={() => handleToggleGitEnabled(false)}
+                  variant={!gitEnabled ? "primary" : "ghost"}
+                  size="xs"
+                  disabled={isUpdatingGitEnabled}
+                >
+                  Off
+                </Button>
+                <Button
+                  onClick={() => handleToggleGitEnabled(true)}
+                  variant={gitEnabled ? "primary" : "ghost"}
+                  size="xs"
+                  disabled={isUpdatingGitEnabled}
+                >
+                  On
+                </Button>
+              </div>
+            </div>
+            {!gitEnabled ? null : !gitAvailable ? (
+              <div className="bg-bg-secondary rounded-[10px] border border-border p-4">
+                <p className="text-sm text-text-muted">
+                  Git is not available on this system.{" "}
+                  <a
+                    href="https://git-scm.com/downloads"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-text-muted border-b border-text-muted/50 hover:text-text hover:border-text cursor-pointer transition-colors"
+                  >
+                    Install Git
+                  </a>{" "}
+                  to enable version control.
+                </p>
+              </div>
+            ) : isLoading ? (
+              <div className="rounded-[10px] border border-border p-4 flex items-center justify-center">
+                <SpinnerIcon className="w-4.5 h-4.5 stroke-[1.5] animate-spin text-text-muted" />
+              </div>
+            ) : !status?.isRepo ? (
+              <div className="bg-bg-secondary rounded-[10px] border border-border p-4">
+                <p className="text-sm text-text-muted mb-2">
+                  Enable Git to track changes to your notes with version control.
+                  Your changes will be tracked automatically and you can commit and
+                  push from the sidebar.
+                </p>
+                <Button
+                  onClick={initRepo}
+                  disabled={isLoading}
+                  variant="outline"
+                  size="md"
+                >
+                  Initialize Git Repository
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-[10px] border border-border p-4 space-y-2.5">
+                  {/* Branch status */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-text font-medium">Status</span>
+                    <span className="text-sm text-text-muted">
+                      {status.currentBranch
+                        ? `On branch ${status.currentBranch}`
+                        : "Git enabled"}
+                    </span>
+                  </div>
 
-              {/* Remote configuration */}
-              {status.hasRemote ? (
-                <>
-                  {isEditingRemote ? (
-                    <div className="space-y-2">
-                      <span className="text-sm text-text font-medium">
-                        Remote
-                      </span>
-                      <Input
-                        type="text"
-                        value={remoteUrl}
-                        onChange={(e) => setRemoteUrl(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleSaveRemoteUrl();
-                          if (e.key === "Escape") handleCancelEditRemote();
-                        }}
-                        placeholder="https://github.com/user/repo.git"
-                        autoFocus
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          onClick={handleSaveRemoteUrl}
-                          disabled={
-                            isAddingRemote ||
-                            !remoteUrl.trim() ||
-                            remoteUrl.trim() === status.remoteUrl
-                          }
-                          size="sm"
-                        >
-                          {isAddingRemote ? (
-                            <>
-                              <SpinnerIcon className="w-3 h-3 mr-2 animate-spin" />
-                              Saving...
-                            </>
-                          ) : (
-                            "Save"
-                          )}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleCancelEditRemote}
-                          disabled={isAddingRemote}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleRemoveRemote}
-                          disabled={isAddingRemote}
-                          className="ml-auto text-red-500 hover:text-red-600 hover:bg-red-500/10"
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                      <RemoteInstructions />
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm text-text font-medium">
-                        Remote
-                      </span>
-                      <div className="flex items-center gap-2 min-w-0">
-                        {getRemoteWebUrl(status.remoteUrl) ? (
-                          <button
-                            onClick={() =>
-                              handleOpenUrl(getRemoteWebUrl(status.remoteUrl)!)
-                            }
-                            className="flex items-center gap-0.75 text-sm text-text-muted hover:text-text truncate max-w-50 transition-colors cursor-pointer"
-                            title={status.remoteUrl || undefined}
-                          >
-                            <span className="truncate">
-                              {formatRemoteUrl(status.remoteUrl)}
-                            </span>
-                            <ExternalLinkIcon className="w-3.25 h-3.25 shrink-0" />
-                          </button>
-                        ) : (
-                          <span
-                            className="text-sm text-text-muted truncate max-w-50"
-                            title={status.remoteUrl || undefined}
-                          >
-                            {formatRemoteUrl(status.remoteUrl)}
+                  {/* Remote configuration */}
+                  {status.hasRemote ? (
+                    <>
+                      {isEditingRemote ? (
+                        <div className="space-y-2">
+                          <span className="text-sm text-text font-medium">
+                            Remote
                           </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handleStartEditRemote}
-                          className="text-sm text-text font-medium hover:text-text-muted transition-colors cursor-pointer"
-                        >
-                          Change
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                          <Input
+                            type="text"
+                            value={remoteUrl}
+                            onChange={(e) => setRemoteUrl(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleSaveRemoteUrl();
+                              if (e.key === "Escape") handleCancelEditRemote();
+                            }}
+                            placeholder="https://github.com/user/repo.git"
+                            autoFocus
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              onClick={handleSaveRemoteUrl}
+                              disabled={
+                                isAddingRemote ||
+                                !remoteUrl.trim() ||
+                                remoteUrl.trim() === status.remoteUrl
+                              }
+                              size="sm"
+                            >
+                              {isAddingRemote ? (
+                                <>
+                                  <SpinnerIcon className="w-3 h-3 mr-2 animate-spin" />
+                                  Saving...
+                                </>
+                              ) : (
+                                "Save"
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={handleCancelEditRemote}
+                              disabled={isAddingRemote}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={handleRemoveRemote}
+                              disabled={isAddingRemote}
+                              className="ml-auto text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                          <RemoteInstructions />
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm text-text font-medium">
+                            Remote
+                          </span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            {getRemoteWebUrl(status.remoteUrl) ? (
+                              <button
+                                onClick={() =>
+                                  handleOpenUrl(getRemoteWebUrl(status.remoteUrl)!)
+                                }
+                                className="flex items-center gap-0.75 text-sm text-text-muted hover:text-text truncate max-w-50 transition-colors cursor-pointer"
+                                title={status.remoteUrl || undefined}
+                              >
+                                <span className="truncate">
+                                  {formatRemoteUrl(status.remoteUrl)}
+                                </span>
+                                <ExternalLinkIcon className="w-3.25 h-3.25 shrink-0" />
+                              </button>
+                            ) : (
+                              <span
+                                className="text-sm text-text-muted truncate max-w-50"
+                                title={status.remoteUrl || undefined}
+                              >
+                                {formatRemoteUrl(status.remoteUrl)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={handleStartEditRemote}
+                              className="text-sm text-text font-medium hover:text-text-muted transition-colors cursor-pointer"
+                            >
+                              Change
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                  {/* Upstream tracking status */}
-                  {status.hasUpstream ? (
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-text font-medium">
-                        Tracking
-                      </span>
-                      <span className="text-sm text-text-muted">
-                        origin/{status.currentBranch}
-                      </span>
-                    </div>
-                  ) : (
-                    status.currentBranch && (
-                      <div className="pt-3 border-t border-border border-dashed space-y-0.5">
+                      {/* Upstream tracking status */}
+                      {status.hasUpstream ? (
                         <div className="flex items-center justify-between">
                           <span className="text-sm text-text font-medium">
                             Tracking
                           </span>
-                          <span className="text-sm font-medium text-amber-500">
-                            Not set up
+                          <span className="text-sm text-text-muted">
+                            origin/{status.currentBranch}
                           </span>
                         </div>
-                        <p className="text-sm text-text-muted mb-2">
-                          Push your commits and set up tracking for the '
-                          {status.currentBranch}' branch.
-                        </p>
-                        <Button
-                          onClick={handlePushWithUpstream}
-                          disabled={isPushing}
-                          size="sm"
-                          className="mb-1.5"
-                        >
-                          {isPushing ? (
-                            <>
-                              <SpinnerIcon className="w-3.25 h-3.25 mr-2 animate-spin" />
-                              Pushing...
-                            </>
-                          ) : (
-                            `Push & track '${status.currentBranch}'`
-                          )}
-                        </Button>
+                      ) : (
+                        status.currentBranch && (
+                          <div className="pt-3 border-t border-border border-dashed space-y-0.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm text-text font-medium">
+                                Tracking
+                              </span>
+                              <span className="text-sm font-medium text-amber-500">
+                                Not set up
+                              </span>
+                            </div>
+                            <p className="text-sm text-text-muted mb-2">
+                              Push your commits and set up tracking for the '
+                              {status.currentBranch}' branch.
+                            </p>
+                            <Button
+                              onClick={handlePushWithUpstream}
+                              disabled={isPushing}
+                              size="sm"
+                              className="mb-1.5"
+                            >
+                              {isPushing ? (
+                                <>
+                                  <SpinnerIcon className="w-3.25 h-3.25 mr-2 animate-spin" />
+                                  Pushing...
+                                </>
+                              ) : (
+                                `Push & track '${status.currentBranch}'`
+                              )}
+                            </Button>
+                          </div>
+                        )
+                      )}
+                    </>
+                  ) : (
+                    <div className="pt-3 border-t border-border border-dashed space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-text font-medium">
+                          Remote
+                        </span>
+                        <span className="text-sm font-medium text-red-500">
+                          Not connected
+                        </span>
                       </div>
-                    )
-                  )}
-                </>
-              ) : (
-                <div className="pt-3 border-t border-border border-dashed space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-text font-medium">
-                      Remote
-                    </span>
-                    <span className="text-sm font-medium text-red-500">
-                      Not connected
-                    </span>
-                  </div>
 
-                  {showRemoteInput ? (
-                    <div className="space-y-2">
-                      <Input
-                        type="text"
-                        value={remoteUrl}
-                        onChange={(e) => setRemoteUrl(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleAddRemote();
-                          if (e.key === "Escape") handleCancelRemote();
-                        }}
-                        placeholder="https://github.com/user/repo.git"
-                        autoFocus
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          onClick={handleAddRemote}
-                          disabled={isAddingRemote || !remoteUrl.trim()}
-                          size="sm"
-                        >
-                          {isAddingRemote ? (
-                            <>
-                              <SpinnerIcon className="w-3 h-3 mr-2 animate-spin" />
-                              Connecting...
-                            </>
-                          ) : (
-                            "Connect"
-                          )}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleCancelRemote}
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                      <RemoteInstructions />
+                      {showRemoteInput ? (
+                        <div className="space-y-2">
+                          <Input
+                            type="text"
+                            value={remoteUrl}
+                            onChange={(e) => setRemoteUrl(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleAddRemote();
+                              if (e.key === "Escape") handleCancelRemote();
+                            }}
+                            placeholder="https://github.com/user/repo.git"
+                            autoFocus
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              onClick={handleAddRemote}
+                              disabled={isAddingRemote || !remoteUrl.trim()}
+                              size="sm"
+                            >
+                              {isAddingRemote ? (
+                                <>
+                                  <SpinnerIcon className="w-3 h-3 mr-2 animate-spin" />
+                                  Connecting...
+                                </>
+                              ) : (
+                                "Connect"
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={handleCancelRemote}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                          <RemoteInstructions />
+                        </div>
+                      ) : (
+                        <>
+                          <Button
+                            onClick={() => setShowRemoteInput(true)}
+                            variant="outline"
+                            size="md"
+                          >
+                            <CloudPlusIcon className="w-4 h-4 stroke-[1.7] mr-1.5" />
+                            Add Remote
+                          </Button>
+                          <RemoteInstructions />
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Stats — hidden whenever there's an error, since counts may be stale or misleading alongside it */}
+                  {lastError ? (
+                    <div className="flex items-center justify-between pt-3 border-t border-border border-dashed">
+                      <span className="text-sm text-text font-medium">Status</span>
+                      <span className="text-sm text-text-muted">
+                        An error occurred
+                      </span>
                     </div>
                   ) : (
                     <>
-                      <Button
-                        onClick={() => setShowRemoteInput(true)}
-                        variant="outline"
-                        size="md"
-                      >
-                        <CloudPlusIcon className="w-4 h-4 stroke-[1.7] mr-1.5" />
-                        Add Remote
-                      </Button>
-                      <RemoteInstructions />
+                      {status.changedCount > 0 && (
+                        <div className="flex items-center justify-between pt-3 border-t border-border border-dashed">
+                          <span className="text-sm text-text font-medium">
+                            Changes to commit
+                          </span>
+                          <span className="text-sm text-text-muted">
+                            {status.changedCount} file
+                            {status.changedCount === 1 ? "" : "s"} changed
+                          </span>
+                        </div>
+                      )}
+
+                      {status.aheadCount > 0 && status.hasUpstream && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-text font-medium">
+                            Commits to push
+                          </span>
+                          <span className="text-sm text-text-muted">
+                            {status.aheadCount} commit
+                            {status.aheadCount === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                      )}
+
+                      {status.behindCount > 0 && status.hasUpstream && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm text-text font-medium">
+                            Commits to pull
+                          </span>
+                          <span className="text-sm text-text-muted">
+                            {status.behindCount} commit
+                            {status.behindCount === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                      )}
                     </>
                   )}
-                </div>
-              )}
 
-              {/* Stats — hidden whenever there's an error, since counts may be stale or misleading alongside it */}
-              {lastError ? (
-                <div className="flex items-center justify-between pt-3 border-t border-border border-dashed">
-                  <span className="text-sm text-text font-medium">Status</span>
-                  <span className="text-sm text-text-muted">
-                    An error occurred
-                  </span>
-                </div>
-              ) : (
-                <>
-                  {status.changedCount > 0 && (
-                    <div className="flex items-center justify-between pt-3 border-t border-border border-dashed">
-                      <span className="text-sm text-text font-medium">
-                        Changes to commit
-                      </span>
-                      <span className="text-sm text-text-muted">
-                        {status.changedCount} file
-                        {status.changedCount === 1 ? "" : "s"} changed
-                      </span>
+                  {/* Error display */}
+                  {lastError && (
+                    <div className="pt-3 border-t border-border">
+                      <div className="bg-red-500/10 rounded-md p-3">
+                        <p className="text-sm text-red-500 first-letter:capitalize">
+                          {lastError}
+                        </p>
+                        {(lastError.includes("Authentication") ||
+                          lastError.includes("SSH")) && (
+                          <a
+                            href="https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm text-red-500 hover:text-red-600 underline font-medium mt-1 inline-block"
+                          >
+                            Learn more about SSH authentication
+                          </a>
+                        )}
+                        <Button
+                          onClick={clearError}
+                          variant="link"
+                          className="block text-sm h-auto p-0 mt-2 text-red-500 hover:text-red-600 font-medium"
+                        >
+                          Dismiss
+                        </Button>
+                      </div>
                     </div>
                   )}
-
-                  {status.aheadCount > 0 && status.hasUpstream && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-text font-medium">
-                        Commits to push
-                      </span>
-                      <span className="text-sm text-text-muted">
-                        {status.aheadCount} commit
-                        {status.aheadCount === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                  )}
-
-                  {status.behindCount > 0 && status.hasUpstream && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-text font-medium">
-                        Commits to pull
-                      </span>
-                      <span className="text-sm text-text-muted">
-                        {status.behindCount} commit
-                        {status.behindCount === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {/* Error display */}
-              {lastError && (
-                <div className="pt-3 border-t border-border">
-                  <div className="bg-red-500/10 rounded-md p-3">
-                    <p className="text-sm text-red-500 first-letter:capitalize">
-                      {lastError}
-                    </p>
-                    {(lastError.includes("Authentication") ||
-                      lastError.includes("SSH")) && (
-                      <a
-                        href="https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm text-red-500 hover:text-red-600 underline font-medium mt-1 inline-block"
-                      >
-                        Learn more about SSH authentication
-                      </a>
-                    )}
-                    <Button
-                      onClick={clearError}
-                      variant="link"
-                      className="block text-sm h-auto p-0 mt-2 text-red-500 hover:text-red-600 font-medium"
-                    >
-                      Dismiss
-                    </Button>
-                  </div>
                 </div>
-              )}
-            </div>
-          </>
-        )}
-      </section>
+              </>
+            )}
+          </section>
+        </>
+      )}
 
       {/* Divider */}
       <div className="border-t border-border border-dashed" />

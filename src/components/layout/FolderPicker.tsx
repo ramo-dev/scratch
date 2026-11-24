@@ -1,4 +1,5 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { openDialog } from "../../lib/bridge";
+import { capabilities } from "../../lib/capabilities";
 import { useNotes } from "../../context/NotesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { Button } from "../ui";
@@ -10,7 +11,7 @@ export function FolderPicker() {
 
   const handleSelectFolder = async () => {
     try {
-      const selected = await open({
+      const selected = await openDialog({
         directory: true,
         multiple: false,
         title: "Choose Notes Folder",
@@ -25,6 +26,9 @@ export function FolderPicker() {
       console.error("Failed to select folder:", err);
     }
   };
+
+  // Desktop-only: the browser always boots straight into the notes UI.
+  if (!capabilities.notesFolder) return null;
 
   return (
     <div className="h-full flex flex-col bg-bg-secondary">

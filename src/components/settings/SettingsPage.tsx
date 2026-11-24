@@ -14,6 +14,7 @@ import { ShortcutsSettingsSection } from "./ShortcutsSettingsSection";
 import { AboutSettingsSection } from "./AboutSettingsSection";
 import { ToolsSettingsSection } from "./ToolsSettingsSection";
 import { mod, isMac, isWindows } from "../../lib/platform";
+import { capabilities } from "../../lib/capabilities";
 
 interface SettingsPageProps {
   onBack: () => void;
@@ -34,6 +35,12 @@ const tabs: {
   { id: "about", label: "About", icon: InfoIcon, shortcut: "5" },
 ];
 
+// The integrations tab only exists for desktop-only tools (AI providers, CLI).
+const visibleTabs =
+  capabilities.ai || capabilities.cliInstall
+    ? tabs
+    : tabs.filter((tab) => tab.id !== "tools");
+
 export function SettingsPage({ onBack }: SettingsPageProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -48,24 +55,11 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) {
-        if (e.key === "1") {
-          e.preventDefault();
-          setActiveTab("general");
-        } else if (e.key === "2") {
-          e.preventDefault();
-          setActiveTab("tools");
-        } else if (e.key === "3") {
-          e.preventDefault();
-          setActiveTab("editor");
-        } else if (e.key === "4") {
-          e.preventDefault();
-          setActiveTab("shortcuts");
-        } else if (e.key === "5") {
-          e.preventDefault();
-          setActiveTab("about");
-        }
-      }
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const tab = visibleTabs.find((candidate) => candidate.shortcut === e.key);
+      if (!tab) return;
+      e.preventDefault();
+      setActiveTab(tab.id);
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -94,7 +88,7 @@ export function SettingsPage({ onBack }: SettingsPageProps) {
 
         {/* Navigation tabs */}
         <nav className="flex-1 p-2 flex flex-col gap-1">
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (

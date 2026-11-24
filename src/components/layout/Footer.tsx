@@ -1,6 +1,7 @@
 import { useCallback, memo } from "react";
 import { toast } from "sonner";
 import { useGit } from "../../context/GitContext";
+import { capabilities } from "../../lib/capabilities";
 import { Button, IconButton, Tooltip } from "../ui";
 import {
   GitBranchIcon,
@@ -65,9 +66,9 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
     }
   }, [initRepo]);
 
-  // Git status section
+  // Git status section (desktop only)
   const renderGitStatus = () => {
-    if (!gitEnabled || !gitAvailable) {
+    if (!capabilities.git || !gitEnabled || !gitAvailable) {
       return null;
     }
 
@@ -136,12 +137,20 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
   // Determine what buttons to show
   const hasChanges = (status?.changedCount ?? 0) > 0;
   const showCommitButton =
-    gitEnabled && gitAvailable && status?.isRepo && hasChanges;
+    capabilities.git &&
+    gitEnabled &&
+    gitAvailable &&
+    status?.isRepo &&
+    hasChanges;
   const behindCount = Math.max(status?.behindCount ?? 0, 0);
   const aheadCount = Math.max(status?.aheadCount ?? 0, 0);
   const syncCount = behindCount + aheadCount;
   const showSyncButton =
-    gitEnabled && gitAvailable && status?.hasRemote && status?.hasUpstream;
+    capabilities.git &&
+    gitEnabled &&
+    gitAvailable &&
+    status?.hasRemote &&
+    status?.hasUpstream;
 
   const syncTooltip = isSyncing
     ? "Syncing..."

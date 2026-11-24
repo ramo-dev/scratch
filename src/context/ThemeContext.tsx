@@ -6,7 +6,8 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/bridge";
+import { capabilities } from "../lib/capabilities";
 import { getSettings, updateSettings } from "../services/notes";
 import { SIDEBAR_MIN_PX, SIDEBAR_MAX_PX } from "../lib/sidebar";
 import type {
@@ -17,7 +18,14 @@ import type {
   EditorWidth,
   CustomColors,
   ThemeColorKey,
+  ThemeTokenSet,
+  ThemeTokenPreset,
 } from "../types/note";
+import {
+  createThemeTokenPreset,
+  presetTokens,
+  tokensToCss,
+} from "../lib/themeTokens";
 
 type ThemeMode = "light" | "dark" | "system";
 
@@ -118,6 +126,19 @@ interface ThemeContextType {
   setSidebarWidthLive: (px: number) => void;
   customColorsLight: CustomColors;
   customColorsDark: CustomColors;
+  /** Active pasted theme tokens; null = built-in Scratch theme. */
+  themeTokens: ThemeTokenSet | null;
+  themeTokenPresets: ThemeTokenPreset[];
+  themeTokenPresetId: string | null;
+  applyThemeTokens: (
+    tokens: ThemeTokenSet | null,
+    presetId?: string | null,
+  ) => Promise<void>;
+  saveThemeTokenPreset: (name: string, tokens: ThemeTokenSet) => Promise<void>;
+  deleteThemeTokenPreset: (id: string) => Promise<void>;
+  renameThemeTokenPreset: (id: string, name: string) => Promise<void>;
+  updateThemeToken: (mode: "light" | "dark", token: string, value: string) => void;
+  clearThemeTokens: () => Promise<void>;
   setCustomColor: (mode: "light" | "dark", key: ThemeColorKey, value: string) => void;
   resetCustomColor: (mode: "light" | "dark", key: ThemeColorKey) => void;
   resetAllCustomColors: (mode: "light" | "dark") => void;
@@ -194,6 +215,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   const [sidebarWidthPx, setSidebarWidthPxState] = useState<number | null>(null);
   const [customColorsLight, setCustomColorsLightState] = useState<CustomColors>({});
   const [customColorsDark, setCustomColorsDarkState] = useState<CustomColors>({});
+  const [themeTokens, setThemeTokensState] = useState<ThemeTokenSet | null>(null);
+  const [themeTokenPresets, setThemeTokenPresetsState] = useState<ThemeTokenPreset[]>([]);
+  const [themeTokenPresetId, setThemeTokenPresetIdState] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
   const [systemTheme, setSystemTheme] = useState<"light" | "dark">(() => {
@@ -260,6 +284,22 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       if (settings.customColorsDark) {
         setCustomColorsDarkState(settings.customColorsDark);
       }
+      if (Array.isArray(settings.themeTokenPresets)) {
+        setThemeTokenPresetsState(settings.themeTokenPresets);
+      } else {
+        setThemeTokenPresetsState([]);
+      }
+      const tokens = settings.themeTokens;
+      if (tokens && typeof tokens.light === "object" && typeof tokens.dark === "object") {
+        setThemeTokensState(tokens);
+      } else {
+        setThemeTokensState(null);
+      }
+      setThemeTokenPresetIdState(
+        typeof settings.themeTokenPresetId === "string"
+          ? settings.themeTokenPresetId
+          : null,
+      );
     } catch {
       // If settings can't be loaded, use defaults
     }
@@ -509,6 +549,127 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     }
   }, []);
 
+  // Apply pasted theme tokens. A single <style> element keeps the raw tokens
+  // and the Scratch variable bridge in sync; the inline per-colour overrides
+  // below still win, which is the intended escape hatch.
+  useEffect(() => {
+    const styleId = "scratch-theme-tokens";
+    const existing = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!themeTokens) {
+      existing?.remove();
+      return;
+    }
+    const css = tokensToCss(themeTokens);
+    if (!css) {
+      existing?.remove();
+      return;
+    }
+    const element = existing ?? document.createElement("style");
+    if (!existing) {
+      element.id = styleId;
+      document.head.appendChild(element);
+    }
+    element.textContent = css;
+  }, [themeTokens]);
+
+  const persistThemeTokens = useCallback(
+    async (
+      nextTokens: ThemeTokenSet | null,
+      nextPresetId: string | null,
+      nextPresets?: ThemeTokenPreset[],
+    ) => {
+      try {
+        const settings = await getSettings();
+        await updateSettings({
+          ...settings,
+          themeTokens: nextTokens,
+          themeTokenPresetId: nextPresetId,
+          themeTokenPresets: nextPresets ?? themeTokenPresets,
+        });
+      } catch (error) {
+        console.error("Failed to save theme tokens:", error);
+      }
+    },
+    [themeTokenPresets],
+  );
+
+  const applyThemeTokens = useCallback(
+    async (tokens: ThemeTokenSet | null, presetId: string | null = null) => {
+      setThemeTokensState(tokens);
+      setThemeTokenPresetIdState(presetId);
+      await persistThemeTokens(tokens, presetId);
+    },
+    [persistThemeTokens],
+  );
+
+  const saveThemeTokenPreset = useCallback(
+    async (name: string, tokens: ThemeTokenSet) => {
+      const preset = createThemeTokenPreset(name, tokens);
+      const nextPresets = [...themeTokenPresets, preset];
+      const applied = presetTokens(preset);
+      setThemeTokenPresetsState(nextPresets);
+      setThemeTokensState(applied);
+      setThemeTokenPresetIdState(preset.id);
+      await persistThemeTokens(applied, preset.id, nextPresets);
+    },
+    [persistThemeTokens, themeTokenPresets],
+  );
+
+  const deleteThemeTokenPreset = useCallback(
+    async (id: string) => {
+      const nextPresets = themeTokenPresets.filter((preset) => preset.id !== id);
+      setThemeTokenPresetsState(nextPresets);
+      if (themeTokenPresetId === id) {
+        setThemeTokensState(null);
+        setThemeTokenPresetIdState(null);
+        await persistThemeTokens(null, null, nextPresets);
+      } else {
+        await persistThemeTokens(themeTokens, themeTokenPresetId, nextPresets);
+      }
+    },
+    [persistThemeTokens, themeTokenPresetId, themeTokenPresets, themeTokens],
+  );
+
+  const renameThemeTokenPreset = useCallback(
+    async (id: string, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const nextPresets = themeTokenPresets.map((preset) =>
+        preset.id === id ? { ...preset, name: trimmed } : preset,
+      );
+      setThemeTokenPresetsState(nextPresets);
+      await persistThemeTokens(themeTokens, themeTokenPresetId, nextPresets);
+    },
+    [persistThemeTokens, themeTokenPresetId, themeTokenPresets, themeTokens],
+  );
+
+  const updateThemeToken = useCallback(
+    (mode: "light" | "dark", token: string, value: string) => {
+      setThemeTokensState((previous) => {
+        const base: ThemeTokenSet = previous
+          ? { light: { ...previous.light }, dark: { ...previous.dark } }
+          : { light: {}, dark: {} };
+        base[mode] = { ...base[mode], [token]: value };
+        if (themeTokenPresetId) {
+          setThemeTokenPresetsState((presets) =>
+            presets.map((preset) =>
+              preset.id === themeTokenPresetId
+                ? { ...preset, [mode]: { ...preset[mode], [token]: value } }
+                : preset,
+            ),
+          );
+        }
+        void persistThemeTokens(base, themeTokenPresetId);
+        return base;
+      });
+    },
+    [persistThemeTokens, themeTokenPresetId],
+  );
+
+  const clearThemeTokens = useCallback(async () => {
+    await applyThemeTokens(null, null);
+  }, [applyThemeTokens]);
+
   // Apply custom color CSS variable overrides whenever theme or colors change
   useEffect(() => {
     const root = document.documentElement;
@@ -519,15 +680,21 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       "text", "text-muted", "border", "accent", "selection",
     ];
     for (const key of keys) {
-      const value = activeColors[key] ?? defaults[key];
-      root.style.setProperty(`--color-${key}`, value);
+      const custom = activeColors[key];
+      if (custom) {
+        root.style.setProperty(`--color-${key}`, custom);
+      } else {
+        // Leave the variable to App.css / pasted theme tokens.
+        root.style.removeProperty(`--color-${key}`);
+      }
     }
 
     // Sync the Windows title bar to match bg-secondary (no-op on other OSes).
+    // Desktop-only command; the browser has no native window chrome to theme.
     const captionColor =
       activeColors["bg-secondary"] ?? defaults["bg-secondary"];
     const rgb = parseCssColorToRgb(captionColor);
-    if (rgb) {
+    if (rgb && capabilities.isTauri) {
       invoke("set_title_bar_theme", {
         isDark: resolvedTheme === "dark",
         r: rgb[0],
@@ -635,6 +802,15 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         setCustomColor,
         resetCustomColor,
         resetAllCustomColors,
+        themeTokens,
+        themeTokenPresets,
+        themeTokenPresetId,
+        applyThemeTokens,
+        saveThemeTokenPreset,
+        deleteThemeTokenPreset,
+        renameThemeTokenPreset,
+        updateThemeToken,
+        clearThemeTokens,
       }}
     >
       {children}
