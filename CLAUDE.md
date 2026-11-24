@@ -4,6 +4,11 @@
 
 Scratch is a cross-platform markdown note-taking app for macOS, Windows, and Linux, built with Tauri v2 (Rust backend) + React/TypeScript/Tailwind (frontend) + TipTap (WYSIWYG editor) + Tantivy (full-text search).
 
+The same frontend also runs as a **self-hosted web app** with Tauri optional: a Rust
+`scratch-server` (axum) stores notes in **SQLite with FTS5** and serves the built `dist/`, while
+the browser talks to it over HTTP. Architecture and the command contract live in
+`docs/web-architecture.md`.
+
 ## Commands
 
 ```bash
@@ -11,17 +16,118 @@ npm run dev          # Start Vite dev server only
 npm run build        # Build frontend (tsc + vite)
 npm run tauri dev    # Run full app in development mode
 npm run tauri build  # Build production app
+
+npm run server:build # Build the Rust web server -> .build/scratch-server
+npm run server:dev   # Run the web server locally (dist/ + ./data)
+npm run server:test  # cargo test for scratch-core
+
+node scripts/make-favicons.cjs  # regenerate favicon.ico/PNGs from app-icon.png
 ```
+
+Rust commands need a writable Cargo home on this host:
+
+```bash
+export PATH=$HOME/.cargo/bin:$PATH
+export CARGO_HOME=$PWD/.cargo-home
+```
+
+## Web deployment
+
+- `scratch-server --host 127.0.0.1 --port 8788 --dist-dir ./dist --data-dir ./data`
+- Notes live in `./data/scratch.db`; pasted/uploaded images live in `./data/assets/` and are
+  served from `/api/asset/*`. Both are gitignored.
+- A process manager (PM2 config provided as `ecosystem.config.cjs`) runs `:8788`; a reverse proxy
+  terminates TLS in front of it.
+- Set `SCRATCH_TOKEN` (or `--token`) in the PM2 env to require a bearer token for
+  `/api/invoke`, `/api/upload` and `/api/events`. Health and assets stay public for `<img>` tags.
+- Smoke test the deployment: `node scripts/smoke-web.cjs` (uses Playwright + headless Chromium).
+- `index.html` is served `Cache-Control: no-cache` and hashed `/assets/*` are immutable, so a
+  rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
+- Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
+  `scratch-server` on `:8793` (rebuild `dist/` first).
+
+## Editor content formats
+
+Notes are stored as markdown, so every rich element must round-trip through
+`MarkdownManager` (editor → `getMarkdown()` → DB → reload → editor). Formatting added on top of
+standard markdown:
+
+| Element | Markdown |
+|---|---|
+| underline | `<u>text</u>` |
+| highlight | `==text==` (single colour) |
+| text colour | `<span style="color:#rrggbb">text</span>` |
+| superscript / subscript | `<sup>…</sup>` / `<sub>…</sub>` |
+| embed (YouTube/Vimeo/generic https) | `:::iframe {src="…" width=… height=… title="…"} :::` |
+| callout | `:::callout {type="info|tip|warning|danger" title="…"}` … `:::` |
+| task list | `- [ ]` / `- [x]` (rendered with the shadcn `Checkbox` node view; `/task` or the Task List button) |
+| comment annotation | `<mark data-comment-id="…" data-comment-color="#f2c94c" data-comment="URI-encoded markdown">text</mark>` (see `extensions/Comment.ts`) |
+| mermaid diagram | standard fenced block ` ```mermaid ` (rendered theme-aware via `beautiful-mermaid`; bare diagrams pasted from the clipboard are auto-wrapped) |
+
+Keep the `@tiptap/*` package versions aligned (they are all `^3.35.0`). A mismatched
+`@tiptap/markdown` (3.20 with core 3.35) mis-parsed an ordered list followed by a bullet list,
+turning the bullets' inline markdown into literal text — pasted markdown and reloads then showed
+raw `**`/`<u>`.
+
+New TipTap nodes/marks **must** define a markdown spec (`renderMarkdown`/`parseMarkdown`, or the
+`createAtomBlockMarkdownSpec` / `createBlockMarkdownSpec` helpers from `@tiptap/core`); markdown with
+no spec is preserved as literal text, which silently drops the formatting. Inline-HTML marks need a
+high `priority` so they serialize *inside* markdown delimiters (`**<u>x</u>**`, not `<u>**x**</u>`).
 
 ## CI
 
-Runs on every push to `main` and on PRs. Validates frontend build (`tsc` + Vite) and Rust compilation (`cargo check` + `cargo clippy`) on an Ubuntu runner.
+Runs on every push to `main` and on PRs. Validates frontend build (`tsc` + Vite), the Tauri
+crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scratch-core`,
+`cargo check -p scratch-server`, clippy).
+
+## Notes, folders and theme tokens
+
+- Note references: `[[Note Title]]` and `@Note Title` both open the note picker and insert the same
+  wikilink node, so the saved markdown is always `[[Title]]` (single-tenant, no user mentions).
+- Folder moves: when `foldersEnabled` is on, drag a note (or multi-selection) onto a folder/root row,
+  or use the note context menu → **Move to folder…**. When it is off there is no movement UI.
+- Theme tokens: Appearance → **Theme tokens** → **Import tokens…** accepts a shadcn/tweakcn block
+  (`:root` + `.dark` custom properties); at-rules are ignored. Tokens persist as presets in
+  `settings.themeTokens` / `themeTokenPresets`, are injected via `<style id="scratch-theme-tokens">`,
+  and bridge onto Scratch's `--color-*` variables. `src/lib/themeTokens.ts` owns parsing/serialising.
+- Note titles are derived from the first markdown heading/preview with inline HTML and markdown
+  formatting stripped (`extract_title`/`strip_markdown` in `crates/scratch-core`), so underlined or
+  coloured headings never leak `<u>`/`<span>` into the sidebar.
+- Deleting a folder deletes its whole subtree (desktop `remove_dir_all` semantics); the confirmation
+  dialog shows how many notes will be deleted.
+- Mermaid: ` ```mermaid ` code blocks render an SVG preview with an Edit/Preview toggle (the copy
+  button and language selector stay available). Pasting a bare diagram body (e.g. from a ticket)
+  auto-wraps it in a mermaid block via `isMermaidDiagram` (`src/lib/mermaid.ts`), and `/mermaid`
+  inserts an empty block whose pasted content renders automatically.
+- Slash commands trigger after whitespace anywhere in a line (not only at line start), so `… /note`
+  and `… /comment` work inline; paths like `https://` do not trigger the menu.
+- Comments: select text → floating bubble menu → **Comment** (also the toolbar button, `Mod+Alt+M`,
+  or `/comment` for the current block). The popover composes markdown with a preview toggle and a
+  **highlight colour** row (five presets + hex field + native picker); each annotation keeps its own
+  colour so different comments are distinguishable. A comment always covers whole words: a caret
+  snaps to the word under it and a selection expands its edges to word boundaries. The yellow
+  `==highlight==` CSS is scoped with `mark:not(.scratch-comment)` so annotations never inherit it. Clicking annotated text reopens it to
+  read/edit/delete. The quote inside the popover is a colour-tinted chip (no left-border quote bar),
+  and callouts are soft tinted panels with icon badges instead of the generic left bar. Comments live
+  on the mark itself (URI-encoded body + hex colour), so they survive markdown round-trips and
+  exported notes, and are rendered via `src/lib/renderCommentMarkdown.ts` (marked + sanitising).
+  Colour presets live in `src/lib/commentColors.ts`.
 
 ## Key Patterns
 
-- All backend operations go through Tauri commands in `src-tauri/src/lib.rs`. Frontend calls them via `invoke()` from `@tauri-apps/api/core`.
+- **Transport bridge**: only `src/lib/bridge/` may import `@tauri-apps/*`. It calls Tauri IPC
+  inside the desktop shell and `POST /api/invoke` in a browser. All other frontend code imports
+  `invoke`, `listen`, dialogs, clipboard, etc. from `src/lib/bridge`.
+- **Capabilities**: `src/lib/capabilities.ts` flags desktop-only features (git, AI CLIs, updater,
+  folder picker, preview window). Hide them in the browser instead of calling and failing.
+- **Web backend**: `crates/scratch-core` (SQLite storage/search, no Tauri) and
+  `crates/scratch-server` (axum HTTP + static host). The server implements the same command names
+  and JSON shapes as the Tauri commands, so `src/services/*` is transport-agnostic.
+- Desktop-only backend operations still go through Tauri commands in `src-tauri/src/lib.rs`
+  (markdown files + git + AI CLIs); phase 2 will point the desktop shell at `scratch-core`.
 - `NotesContext` uses a dual context pattern (data/actions separated) for performance.
-- Settings live in two places: app config at `{APP_DATA}/config.json`, per-folder settings at `{NOTES_FOLDER}/.scratch/settings.json`.
+- Desktop settings live at `{APP_DATA}/config.json` and `{NOTES_FOLDER}/.scratch/settings.json`;
+  web settings live in the `settings` table of `scratch.db`.
 - Tauri v2 permissions go in `src-tauri/capabilities/default.json`.
 
 ## Coding Conventions
