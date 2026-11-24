@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/bridge";
 import type { Note, NoteMetadata, Settings } from "../types/note";
 
 export async function getNotesFolder(): Promise<string | null> {
@@ -54,10 +54,13 @@ export async function moveFolder(path: string, targetParent: string): Promise<vo
 }
 
 export async function duplicateNote(id: string): Promise<Note> {
-  // Read the original note, then create a new one in the same folder
+  // Read the original note, then create a new one in the same folder.
+  // Desktop derives the folder from the path-like id; the web backend returns
+  // an explicit `folder` because ids are opaque UUIDs.
   const original = await readNote(id);
   const lastSlash = id.lastIndexOf("/");
-  const folder = lastSlash > 0 ? id.substring(0, lastSlash) : undefined;
+  const folder =
+    original.folder ?? (lastSlash > 0 ? id.substring(0, lastSlash) : undefined);
   const newNote = await createNote(folder);
   // Save with the original content (title will be extracted from content)
   const duplicatedContent = original.content.replace(/^# (.+)$/m, (_, title) => `# ${title} (Copy)`);

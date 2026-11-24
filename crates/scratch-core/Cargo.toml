@@ -1,0 +1,20 @@
+[package]
+name = "scratch-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SQLite note storage, folders, settings and FTS5 search for Scratch"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+base64.workspace = true
+regex.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

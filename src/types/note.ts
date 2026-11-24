@@ -3,6 +3,8 @@ export interface NoteMetadata {
   title: string;
   preview: string;
   modified: number;
+  /** Folder path ("" = root). Sent by the SQLite backend; desktop derives it from `id`. */
+  folder?: string;
 }
 
 export interface Note {
@@ -11,6 +13,8 @@ export interface Note {
   content: string;
   path: string;
   modified: number;
+  /** Folder path ("" = root). Set by the SQLite backend; desktop derives it from `id`. */
+  folder?: string;
 }
 
 export interface ThemeSettings {
@@ -43,6 +47,18 @@ export type ThemeColorKey =
 // Partial map of color overrides (hex strings)
 export type CustomColors = Partial<Record<ThemeColorKey, string>>;
 
+/** Raw CSS custom properties for one mode, e.g. { "--background": "oklch(0.98 0 0)" }. */
+export interface ThemeTokenSet {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+}
+
+/** A saved theme-token preset (shadcn/tweakcn block the user pasted). */
+export interface ThemeTokenPreset extends ThemeTokenSet {
+  id: string;
+  name: string;
+}
+
 // Per-folder settings (stored in .scratch/settings.json)
 export interface Settings {
   theme: ThemeSettings;
@@ -60,6 +76,12 @@ export interface Settings {
   ignoredPatterns?: string[];
   customColorsLight?: CustomColors;
   customColorsDark?: CustomColors;
+  /** Active pasted theme tokens (null/undefined = built-in Scratch theme). */
+  themeTokens?: ThemeTokenSet | null;
+  /** Id of the applied saved preset, if any. */
+  themeTokenPresetId?: string | null;
+  /** Saved theme-token presets. */
+  themeTokenPresets?: ThemeTokenPreset[];
 }
 
 export interface FolderNode {

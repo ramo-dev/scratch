@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../lib/bridge";
 
 export type AiProvider = "claude" | "codex" | "opencode" | "ollama";
 export const AI_PROVIDER_ORDER: ReadonlyArray<AiProvider> = [

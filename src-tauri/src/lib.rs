@@ -135,6 +135,12 @@ pub struct Settings {
     pub custom_colors_light: Option<std::collections::HashMap<String, String>>,
     #[serde(rename = "customColorsDark")]
     pub custom_colors_dark: Option<std::collections::HashMap<String, String>>,
+    #[serde(rename = "themeTokens", default)]
+    pub theme_tokens: Option<serde_json::Value>,
+    #[serde(rename = "themeTokenPresetId", default)]
+    pub theme_token_preset_id: Option<String>,
+    #[serde(rename = "themeTokenPresets", default)]
+    pub theme_token_presets: Option<Vec<serde_json::Value>>,
 }
 
 // Search result
@@ -474,13 +480,16 @@ fn extract_title(content: &str) -> String {
     for line in body.lines() {
         let trimmed = line.trim();
         if let Some(title) = trimmed.strip_prefix("# ") {
-            let title = title.trim();
-            if !is_effectively_empty(title) {
-                return title.to_string();
+            let title = strip_markdown(title.trim());
+            if !is_effectively_empty(&title) {
+                return title.chars().take(120).collect();
             }
         }
         if !is_effectively_empty(trimmed) {
-            return trimmed.chars().take(50).collect();
+            let title = strip_markdown(trimmed);
+            if !is_effectively_empty(&title) {
+                return title.chars().take(50).collect();
+            }
         }
     }
     "Untitled".to_string()
@@ -503,6 +512,21 @@ fn generate_preview(content: &str) -> String {
 }
 
 // Strip common markdown formatting from text
+/// Remove inline HTML tags (newer editor marks) so titles and previews stay plain text.
+fn strip_inline_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_tag = false;
+    for ch in text.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
 fn strip_markdown(text: &str) -> String {
     let mut result = text.to_string();
 
