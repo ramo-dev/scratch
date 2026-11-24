@@ -2,12 +2,22 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// @ts-expect-error process is a nodejs global
+// The config runs in Node, but the app tsconfig has no Node types.
+declare const process: { env: Record<string, string | undefined> };
+
 const host = process.env.TAURI_DEV_HOST;
+
+// App version is compiled in so the browser build can show it without Tauri.
+const appVersion: string = process.env.npm_package_version ?? "1.0.0";
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
+
+  // Exposed to the browser build (see src/lib/bridge getAppVersion).
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
@@ -25,6 +35,14 @@ export default defineConfig(async () => ({
           port: 1421,
         }
       : undefined,
+    // Browser dev: `npm run dev` proxies the bridge's HTTP API to a locally
+    // running scratch-server (npm run server:dev). Inside Tauri, IPC is used.
+    proxy: {
+      "/api": {
+        target: process.env.SCRATCH_API_URL || "http://127.0.0.1:8788",
+        changeOrigin: true,
+      },
+    },
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],

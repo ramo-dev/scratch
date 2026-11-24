@@ -13,7 +13,6 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-22.04
-
     steps:
       - uses: actions/checkout@v4
 
@@ -52,3 +51,28 @@ jobs:
       - name: Cargo clippy
         working-directory: src-tauri
         run: cargo clippy -- -D warnings
+
+  web-backend:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+
+      - name: Unit tests (scratch-core)
+        run: cargo test -p scratch-core
+
+      - name: Cargo check (scratch-server)
+        run: cargo check -p scratch-server
+
+      - name: Cargo clippy
+        run: cargo clippy -p scratch-core -p scratch-server -- -D warnings

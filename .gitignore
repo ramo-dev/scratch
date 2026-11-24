@@ -32,3 +32,17 @@ src-tauri/gen/
 
 # Release artifacts
 latest.json
+
+# Scratch web backend
+target/
+.cargo-home/
+.build/
+.probe/
+data/
+
+# Local tooling caches / unrelated local experiments
+.npm-cache/
+dsh-phosphor-glass/
+
+# Local smoke-test artifact
+smoke.png
