@@ -43,7 +43,13 @@ import {
   normalizeOptionalMarkColor,
 } from "../../lib/markColors";
 import { isMermaidDiagram } from "../../lib/mermaid";
-import { Extension, InputRule, getMarkRange } from "@tiptap/core";
+import {
+  Extension,
+  InputRule,
+  getMarkRange,
+  type JSONContent,
+  type MarkdownToken,
+} from "@tiptap/core";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
   NodeSelection,
@@ -370,6 +376,59 @@ function normalizeMarkdownColor(color: string): string | null {
   return SAFE_CSS_COLOR.test(trimmed) ? trimmed : null;
 }
 
+interface MarkdownParseHelpers {
+  parseInline: (tokens: MarkdownToken[]) => JSONContent[];
+  applyMark: (
+    markType: string,
+    content: JSONContent[],
+    attrs?: Record<string, unknown>,
+  ) => JSONContent;
+}
+
+interface MarkdownTokenizerHelpers {
+  inlineTokens: (text: string) => MarkdownToken[];
+}
+
+interface HtmlMarkToken extends MarkdownToken {
+  text: string;
+  tokens?: MarkdownToken[];
+  attrs?: { color?: string };
+}
+
+/**
+ * Inline-HTML marks are parsed from raw tags, so without a tokenizer their inner
+ * text stays literal (`<span>==x==</span>` would show the `==`). These tokenizers
+ * re-run inline parsing on the element's content, mirroring the underline one.
+ */
+function htmlInlineMarkTokenizer(name: string, tagName: string) {
+  const openTag = `<${tagName}>`;
+  const closeTag = `</${tagName}>`;
+  return {
+    name,
+    level: "inline" as const,
+    start(src: string) {
+      return src.toLowerCase().indexOf(openTag);
+    },
+    tokenize(
+      src: string,
+      _tokens: MarkdownToken[],
+      lexer: MarkdownTokenizerHelpers,
+    ) {
+      if (!src.toLowerCase().startsWith(openTag)) return undefined;
+      const closeIndex = src.toLowerCase().indexOf(closeTag, openTag.length);
+      if (closeIndex < 0) return undefined;
+      const text = src.slice(openTag.length, closeIndex);
+      if (!text) return undefined;
+      return {
+        type: name,
+        raw: src.slice(0, closeIndex + closeTag.length),
+        text,
+        tokens: lexer.inlineTokens(text),
+      };
+    },
+  };
+}
+
 const TextStyleMarkdown = TextStyle.extend({
   priority: 1001,
 
@@ -381,18 +440,73 @@ const TextStyleMarkdown = TextStyle.extend({
     if (!color) return content;
     return `<span style="color:${color}">${content}</span>`;
   },
+
+  markdownTokenizer: {
+    name: "textStyle",
+    level: "inline" as const,
+    start(src: string) {
+      return src.toLowerCase().indexOf("<span");
+    },
+    tokenize(
+      src: string,
+      _tokens: MarkdownToken[],
+      lexer: MarkdownTokenizerHelpers,
+    ) {
+      const open = /^<span\s+style="([^"]*)"\s*>/i.exec(src);
+      if (!open) return undefined;
+      const colorMatch = /(?:^|;)\s*color:\s*([^;"]+)/i.exec(open[1]);
+      if (!colorMatch) return undefined;
+      const closeIndex = src.toLowerCase().indexOf("</span>", open[0].length);
+      if (closeIndex < 0) return undefined;
+      const text = src.slice(open[0].length, closeIndex);
+      if (!text) return undefined;
+      const color = normalizeMarkdownColor(colorMatch[1].trim());
+      return {
+        type: "textStyle",
+        raw: src.slice(0, closeIndex + "</span>".length),
+        text,
+        tokens: lexer.inlineTokens(text),
+        attrs: color ? { color } : {},
+      };
+    },
+  },
+
+  parseMarkdown(rawToken: MarkdownToken, helpers: MarkdownParseHelpers) {
+    const token = rawToken as HtmlMarkToken;
+    return helpers.applyMark(
+      "textStyle",
+      helpers.parseInline(token.tokens ?? []),
+      token.attrs?.color ? { color: token.attrs.color } : undefined,
+    );
+  },
 });
 
 const SuperscriptMarkdown = Superscript.extend({
   priority: 1100,
   renderMarkdown: (node, helpers) =>
     `<sup>${helpers.renderChildren(node)}</sup>`,
+  markdownTokenizer: htmlInlineMarkTokenizer("superscript", "sup"),
+  parseMarkdown(rawToken: MarkdownToken, helpers: MarkdownParseHelpers) {
+    const token = rawToken as HtmlMarkToken;
+    return helpers.applyMark(
+      "superscript",
+      helpers.parseInline(token.tokens ?? []),
+    );
+  },
 });
 
 const SubscriptMarkdown = Subscript.extend({
   priority: 1100,
   renderMarkdown: (node, helpers) =>
     `<sub>${helpers.renderChildren(node)}</sub>`,
+  markdownTokenizer: htmlInlineMarkTokenizer("subscript", "sub"),
+  parseMarkdown(rawToken: MarkdownToken, helpers: MarkdownParseHelpers) {
+    const token = rawToken as HtmlMarkToken;
+    return helpers.applyMark(
+      "subscript",
+      helpers.parseInline(token.tokens ?? []),
+    );
+  },
 });
 
 // Toolbar text-colour presets (the palette also offers a reset to the default).

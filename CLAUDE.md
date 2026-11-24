@@ -47,6 +47,8 @@ export CARGO_HOME=$PWD/.cargo-home
   `scratch-server` on `:8793` (rebuild `dist/` first).
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
   `node scripts/smoke-mermaid.cjs`, `node scripts/smoke-highlight.cjs` (same local server).
+- Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
+  `node scripts/smoke-formats.cjs`.
 
 ## Editor content formats
 
@@ -74,7 +76,10 @@ raw `**`/`<u>`.
 New TipTap nodes/marks **must** define a markdown spec (`renderMarkdown`/`parseMarkdown`, or the
 `createAtomBlockMarkdownSpec` / `createBlockMarkdownSpec` helpers from `@tiptap/core`); markdown with
 no spec is preserved as literal text, which silently drops the formatting. Inline-HTML marks need a
-high `priority` so they serialize *inside* markdown delimiters (`**<u>x</u>**`, not `<u>**x**</u>`).
+high `priority` so they serialize *inside* markdown delimiters (`**<u>x</u>**`, not `<u>**x**</u>`),
+and a `markdownTokenizer` that re-runs inline tokenization on the element's content — without it,
+nested markdown (`==x==` inside `<span style="color:…">`, `<sup>**x**</sup>`, …) reloads as literal
+text. Underline, superscript, subscript, text colour, comments and highlights all own tokenizers.
 
 ## CI
 
