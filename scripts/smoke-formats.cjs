@@ -35,6 +35,12 @@ const fixture = [
 "",
 ":::iframe {src=\"https://www.youtube.com/embed/dQw4w9WgXcQ\" width=\"560\" height=\"315\"} :::",
 "",
+"$$",
+"E = mc^2",
+"$$",
+"",
+"Wikilink: [[Some Note]] and @mention-style [[Another Note]].",
+"",
 ].join("\n");
 
 (async()=>{
@@ -54,6 +60,7 @@ const fixture = [
       colored:q('mark[data-highlight-color]'), spans:q('span[style*="color"]'),
       sup:q('sup'), sub:q('sub'), callouts:q('[data-callout]'),
       tasks:q('ul[data-type="taskList"]'), tables:q('table'), iframes:q('iframe'),
+      wikilinks:q('span[data-wikilink]'), katex:q('.katex'),
       literals: {
         eq: (text.match(/==/g)||[]).length,
         stars: (text.match(/\*\*/g)||[]).length,
@@ -81,11 +88,11 @@ const fixture = [
   await p.screenshot({path:".build/format-matrix.png",fullPage:true});
 
   await b.close();
-  for (const n of await api("list_notes")) await api("delete_note",{id:n.id}).catch(()=>{});
+  console.log("SAVED_MD", JSON.stringify(mdSaved));
   console.log(JSON.stringify({first,second,savedLiteralEq,errors},null,1));
   const failures=[];
   for (const [label,v] of [["initial",first],["refresh",second]]) {
-    for (const k of ["u","strong","em","strike","sup","sub","callouts","tasks","tables","iframes"]) if (!v[k]) failures.push(`${label}: missing ${k}`);
+    for (const k of ["u","strong","em","strike","sup","sub","callouts","tasks","tables","iframes","wikilinks","katex"]) if (!v[k]) failures.push(`${label}: missing ${k}`);
     if (!v.marks) failures.push(`${label}: missing highlight marks`);
     if (!v.comments) failures.push(`${label}: missing comment mark`);
     if (!v.colored) failures.push(`${label}: missing coloured highlight`);
