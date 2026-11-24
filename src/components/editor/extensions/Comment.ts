@@ -6,9 +6,9 @@ import {
   type MarkdownLexerConfiguration,
 } from "@tiptap/core";
 import {
-  DEFAULT_COMMENT_COLOR,
-  normalizeCommentColor,
-} from "../../../lib/commentColors";
+  DEFAULT_MARK_COLOR,
+  normalizeMarkColor,
+} from "../../../lib/markColors";
 
 export interface CommentMarkAttrs {
   id: string;
@@ -62,11 +62,11 @@ export const Comment = Mark.create({
           attributes.id ? { "data-comment-id": attributes.id } : {},
       },
       color: {
-        default: DEFAULT_COMMENT_COLOR,
+        default: DEFAULT_MARK_COLOR,
         parseHTML: (element) =>
-          normalizeCommentColor(element.getAttribute("data-comment-color")),
+          normalizeMarkColor(element.getAttribute("data-comment-color")),
         renderHTML: (attributes) => {
-          const color = normalizeCommentColor(attributes.color);
+          const color = normalizeMarkColor(attributes.color);
           return {
             "data-comment-color": color,
             style: `--comment-color:${color}`,
@@ -106,7 +106,7 @@ export const Comment = Mark.create({
 
   renderMarkdown(node: JSONContent, helpers: MarkdownRenderHelpers) {
     const id = typeof node.attrs?.id === "string" ? node.attrs.id : "";
-    const color = normalizeCommentColor(node.attrs?.color);
+    const color = normalizeMarkColor(node.attrs?.color);
     const body = typeof node.attrs?.body === "string" ? node.attrs.body : "";
     const content = helpers.renderChildren(node);
     return `<mark data-comment-id="${id}" data-comment-color="${color}" data-comment="${encodeURIComponent(body)}">${content}</mark>`;
@@ -141,7 +141,7 @@ export const Comment = Mark.create({
   parseMarkdown(rawToken: MarkdownToken, helpers: MarkdownParseHelpers) {
     const token = rawToken as CommentMarkdownToken;
     const id = token.attrs?.id ?? "";
-    const color = normalizeCommentColor(token.attrs?.color);
+    const color = normalizeMarkColor(token.attrs?.color);
     const encoded = token.attrs?.body ?? "";
     let body = encoded;
     try {

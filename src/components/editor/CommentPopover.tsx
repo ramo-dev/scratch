@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { COMMENT_COLORS, normalizeCommentColor } from "../../lib/commentColors";
+import { MARK_COLORS, normalizeMarkColor } from "../../lib/markColors";
 import { renderCommentMarkdown } from "../../lib/renderCommentMarkdown";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui";
@@ -64,8 +64,8 @@ export function CommentPopover({
 }: CommentPopoverProps) {
   const [editing, setEditing] = useState(mode === "compose");
   const [draft, setDraft] = useState(body);
-  const [color, setColor] = useState(normalizeCommentColor(initialColor));
-  const [colorDraft, setColorDraft] = useState(normalizeCommentColor(initialColor));
+  const [color, setColor] = useState(normalizeMarkColor(initialColor));
+  const [colorDraft, setColorDraft] = useState(normalizeMarkColor(initialColor));
   const [showPreview, setShowPreview] = useState(false);
   const [placement, setPlacement] = useState<"top" | "bottom">("bottom");
   const [arrowOffset, setArrowOffset] = useState(24);
@@ -76,7 +76,7 @@ export function CommentPopover({
   useEffect(() => {
     setEditing(mode === "compose");
     setDraft(body);
-    const nextColor = normalizeCommentColor(initialColor);
+    const nextColor = normalizeMarkColor(initialColor);
     setColor(nextColor);
     setColorDraft(nextColor);
     setShowPreview(false);
@@ -154,7 +154,7 @@ export function CommentPopover({
   const previewHtml = renderCommentMarkdown(draft);
 
   const applyColor = (value: string) => {
-    const next = normalizeCommentColor(value);
+    const next = normalizeMarkColor(value);
     setColor(next);
     setColorDraft(next);
   };
@@ -211,7 +211,7 @@ export function CommentPopover({
                 Highlight colour
               </div>
               <div className="flex items-center gap-1.5">
-                {COMMENT_COLORS.map((swatch) => (
+                {MARK_COLORS.map((swatch) => (
                   <button
                     key={swatch.value}
                     type="button"

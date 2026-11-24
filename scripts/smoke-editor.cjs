@@ -68,10 +68,12 @@ async function clickTitle(page, pattern) {
   await clickTitle(page, /^Underline/);
   await page.keyboard.press("Enter");
 
-  // Highlight
-  await clickTitle(page, /^Highlight/);
+  // Highlight (default yellow via the palette popover)
+  await clickTitle(page, /^Highlight colour/);
+  await page.getByLabel("Yellow highlight").click();
   await page.keyboard.type("highlighted");
-  await clickTitle(page, /^Highlight/);
+  // Clear the stored highlight so the next block is not highlighted.
+  await page.keyboard.press("Control+Shift+H");
   await page.keyboard.press("Enter");
 
   // Text colour (Red, then reset)

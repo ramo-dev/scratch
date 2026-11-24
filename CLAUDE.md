@@ -45,6 +45,8 @@ export CARGO_HOME=$PWD/.cargo-home
   rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
 - Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
   `scratch-server` on `:8793` (rebuild `dist/` first).
+- Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
+  `node scripts/smoke-mermaid.cjs`, `node scripts/smoke-highlight.cjs` (same local server).
 
 ## Editor content formats
 
@@ -55,7 +57,7 @@ standard markdown:
 | Element | Markdown |
 |---|---|
 | underline | `<u>text</u>` |
-| highlight | `==text==` (single colour) |
+| highlight | `==text==` (default) or `<mark data-highlight-color="#rrggbb">text</mark>` (palette colour) |
 | text colour | `<span style="color:#rrggbb">text</span>` |
 | superscript / subscript | `<sup>…</sup>` / `<sub>…</sub>` |
 | embed (YouTube/Vimeo/generic https) | `:::iframe {src="…" width=… height=… title="…"} :::` |
@@ -95,6 +97,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   coloured headings never leak `<u>`/`<span>` into the sidebar.
 - Deleting a folder deletes its whole subtree (desktop `remove_dir_all` semantics); the confirmation
   dialog shows how many notes will be deleted.
+- Highlights: the toolbar/bubble highlight button opens a palette popover (five colours, hex
+  field, native picker). The default yellow keeps portable `==text==`; other colours serialize as
+  `<mark data-highlight-color="#rrggbb">text</mark>`. Opening the palette with the caret inside an
+  existing highlight targets that whole run so it can be recoloured or removed.
 - Mermaid: ` ```mermaid ` code blocks render an SVG preview with an Edit/Preview toggle (the copy
   button and language selector stay available). Pasting a bare diagram body (e.g. from a ticket)
   auto-wraps it in a mermaid block via `isMermaidDiagram` (`src/lib/mermaid.ts`), and `/mermaid`
@@ -111,7 +117,7 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   and callouts are soft tinted panels with icon badges instead of the generic left bar. Comments live
   on the mark itself (URI-encoded body + hex colour), so they survive markdown round-trips and
   exported notes, and are rendered via `src/lib/renderCommentMarkdown.ts` (marked + sanitising).
-  Colour presets live in `src/lib/commentColors.ts`.
+  Colour presets live in `src/lib/markColors.ts` (shared with the highlight palette).
 
 ## Key Patterns
 

@@ -19,7 +19,6 @@ import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Underline from "@tiptap/extension-underline";
-import Highlight from "@tiptap/extension-highlight";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
@@ -34,11 +33,17 @@ import { TaskItemView } from "./TaskItemView";
 import { Iframe, normalizeEmbedUrl } from "./extensions/Iframe";
 import { Callout, type CalloutType } from "./extensions/Callout";
 import { Comment } from "./extensions/Comment";
+import { ColoredHighlight } from "./extensions/Highlight";
 import { IframeDialog } from "./IframeDialog";
 import { CommentPopover, type CommentAnchor } from "./CommentPopover";
-import { DEFAULT_COMMENT_COLOR, normalizeCommentColor } from "../../lib/commentColors";
+import { HighlightPopover } from "./HighlightPopover";
+import {
+  DEFAULT_MARK_COLOR,
+  normalizeMarkColor,
+  normalizeOptionalMarkColor,
+} from "../../lib/markColors";
 import { isMermaidDiagram } from "../../lib/mermaid";
-import { Extension, InputRule } from "@tiptap/core";
+import { Extension, InputRule, getMarkRange } from "@tiptap/core";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
   NodeSelection,
@@ -191,6 +196,13 @@ const katexMacros: Record<string, string> = {
 // Search highlight extension - adds yellow backgrounds to search matches
 const searchHighlightPluginKey = new PluginKey("searchHighlight");
 
+interface HighlightPopoverState {
+  anchor: CommentAnchor;
+  from: number;
+  to: number;
+  color: string | null;
+}
+
 interface CommentPopoverState {
   mode: "compose" | "view";
   anchor: CommentAnchor;
@@ -324,6 +336,7 @@ interface FormatBarProps {
   onAddImage: () => void;
   onEmbed: () => void;
   onAddComment: () => void;
+  onHighlight: (anchor: CommentAnchor) => void;
 }
 
 // Markdown serializers for marks without an official spec.
@@ -430,6 +443,7 @@ function FormatBar({
   onAddImage,
   onEmbed,
   onAddComment,
+  onHighlight,
 }: FormatBarProps) {
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
@@ -480,9 +494,12 @@ function FormatBar({
         <StrikethroughIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
       <ToolbarButton
-        onClick={() => editor.chain().focus().toggleHighlight().run()}
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          onHighlight({ x: rect.left, y: rect.bottom });
+        }}
         isActive={editor.isActive("highlight")}
-        title={`Highlight (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}H)`}
+        title={`Highlight colour (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}H toggles)`}
       >
         <HighlightIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
@@ -930,7 +947,7 @@ export function Editor({
       to: number,
       quote: string,
       anchor: CommentAnchor,
-      color: string = DEFAULT_COMMENT_COLOR,
+      color: string = DEFAULT_MARK_COLOR,
     ) => {
       setCommentPopover({
         mode: "compose",
@@ -978,7 +995,7 @@ export function Editor({
         mode: "view",
         anchor,
         body,
-        color: normalizeCommentColor(color),
+        color: normalizeMarkColor(color),
         quote,
         from: ranges[0].from,
         to: ranges[0].to,
@@ -1009,7 +1026,7 @@ export function Editor({
     (body: string, color: string) => {
       const instance = editorRef.current;
       if (!instance || !commentPopover) return;
-      const normalizedColor = normalizeCommentColor(color);
+      const normalizedColor = normalizeMarkColor(color);
       if (commentPopover.mode === "compose") {
         const id = crypto.randomUUID();
         instance
@@ -1060,6 +1077,80 @@ export function Editor({
   openCommentByIdRef.current = openCommentById;
   openCommentFromSelectionRef.current = openCommentFromSelection;
   openCommentForBlockRef.current = openCommentForBlock;
+
+  // -------------------------------------------------------------------------
+  // Coloured highlights: palette popover for the toolbar and bubble menu.
+  // -------------------------------------------------------------------------
+  const [highlightPopover, setHighlightPopover] =
+    useState<HighlightPopoverState | null>(null);
+  const highlightPopoverOpenRef = useRef(false);
+  highlightPopoverOpenRef.current = highlightPopover !== null;
+  const openHighlightPopoverRef = useRef<
+    ((anchor: CommentAnchor) => void) | null
+  >(null);
+
+  const openHighlightPopover = useCallback((anchor: CommentAnchor) => {
+    const instance = editorRef.current;
+    if (!instance) return;
+    const { from, to, empty } = instance.state.selection;
+    const attributes = instance.getAttributes("highlight");
+    let range = { from, to };
+
+    // A caret inside an existing highlight targets that whole run, so the
+    // palette can recolour or remove it without re-selecting the text.
+    if (empty && instance.isActive("highlight")) {
+      const markRange = getMarkRange(
+        instance.state.doc.resolve(from),
+        instance.schema.marks.highlight,
+      );
+      if (markRange) range = { from: markRange.from, to: markRange.to };
+    }
+
+    setCommentPopover(null);
+    setHighlightPopover({
+      anchor,
+      from: range.from,
+      to: range.to,
+      color: normalizeOptionalMarkColor(attributes.color),
+    });
+  }, []);
+
+  const applyHighlight = useCallback(
+    (color: string | null) => {
+      const instance = editorRef.current;
+      if (!instance || !highlightPopover) return;
+      const chain = instance
+        .chain()
+        .focus()
+        .setTextSelection({
+          from: highlightPopover.from,
+          to: highlightPopover.to,
+        })
+        .unsetMark("highlight");
+      if (color) chain.setMark("highlight", { color });
+      else chain.setMark("highlight");
+      chain.run();
+      setHighlightPopover(null);
+    },
+    [highlightPopover],
+  );
+
+  const removeHighlight = useCallback(() => {
+    const instance = editorRef.current;
+    if (!instance || !highlightPopover) return;
+    instance
+      .chain()
+      .focus()
+      .setTextSelection({
+        from: highlightPopover.from,
+        to: highlightPopover.to,
+      })
+      .unsetMark("highlight")
+      .run();
+    setHighlightPopover(null);
+  }, [highlightPopover]);
+
+  openHighlightPopoverRef.current = openHighlightPopover;
 
   useEffect(() => {
     const handler = () => openCommentForBlockRef.current?.();
@@ -1621,9 +1712,7 @@ export function Editor({
         allowBase64: false,
       }),
       UnderlineMarkdown,
-      Highlight.configure({
-        multicolor: false,
-      }),
+      ColoredHighlight,
       TextStyleMarkdown,
       Color,
       SuperscriptMarkdown,
@@ -3064,6 +3153,7 @@ export function Editor({
           onAddImage={handleAddImage}
           onEmbed={openEmbedDialog}
           onAddComment={() => openCommentFromSelectionRef.current?.()}
+          onHighlight={(anchor) => openHighlightPopoverRef.current?.(anchor)}
         />
       </div>
 
@@ -3302,6 +3392,7 @@ export function Editor({
                     shouldShow={({ editor: current, state }) =>
                       !state.selection.empty &&
                       !commentPopoverOpenRef.current &&
+                      !highlightPopoverOpenRef.current &&
                       !current.isActive("codeBlock") &&
                       !current.isActive("code") &&
                       !current.isActive("frontmatter")
@@ -3344,12 +3435,20 @@ export function Editor({
                     <div className="mx-0.5 h-4 w-px bg-border" />
                     <button
                       type="button"
-                      aria-label="Highlight"
+                      aria-label="Highlight colour"
                       className={cn(
                         "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
                         editor.isActive("highlight") && "text-accent",
                       )}
-                      onClick={() => editor.chain().focus().toggleHighlight().run()}
+                      onClick={() => {
+                        const coords = editor.view.coordsAtPos(
+                          editor.state.selection.from,
+                        );
+                        openHighlightPopoverRef.current?.({
+                          x: coords.left,
+                          y: coords.bottom,
+                        });
+                      }}
                     >
                       <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
                     </button>
@@ -3369,6 +3468,15 @@ export function Editor({
           )}
         </div>
       </div>
+      {highlightPopover && (
+        <HighlightPopover
+          anchor={highlightPopover.anchor}
+          color={highlightPopover.color}
+          onPick={applyHighlight}
+          onRemove={removeHighlight}
+          onClose={() => setHighlightPopover(null)}
+        />
+      )}
       {commentPopover && (
         <CommentPopover
           mode={commentPopover.mode}

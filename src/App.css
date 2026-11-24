@@ -723,17 +723,26 @@ html.dark {
   text-underline-offset: 0.15em;
 }
 
-/* The yellow highlight is for ==highlight== only; comment annotations carry
+/* Highlight marks use the colour picked in the palette (--highlight-color);
+   without one they fall back to the classic yellow. Comment annotations carry
    their own colour and must not inherit this rule (hence the :not()). */
 .prose mark:not(.scratch-comment) {
   padding: 0.05em 0.12em;
   border-radius: 3px;
-  background-color: color-mix(in srgb, #facc15 38%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--highlight-color, #facc15) 38%,
+    transparent
+  );
   color: inherit;
 }
 
 .dark .prose mark:not(.scratch-comment) {
-  background-color: color-mix(in srgb, #fde047 30%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--highlight-color, #fde047) 30%,
+    transparent
+  );
 }
 
 .prose sup,
