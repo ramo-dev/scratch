@@ -162,6 +162,22 @@ fn strip_markdown(text: &str) -> String {
         }
     }
 
+
+    // Remove highlight markers (==text==)
+    while let Some(start) = result.find("==") {
+        if let Some(end) = result[start + 2..].find("==") {
+            let inner = &result[start + 2..start + 2 + end];
+            result = format!(
+                "{}{}{}",
+                &result[..start],
+                inner,
+                &result[start + 4 + end..]
+            );
+        } else {
+            break;
+        }
+    }
+
     // Remove bold (**text** or __text__) - before italic
     while let Some(start) = result.find("**") {
         if let Some(end) = result[start + 2..].find("**") {

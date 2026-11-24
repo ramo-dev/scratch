@@ -38,6 +38,11 @@ fn extract_title_matches_desktop_behaviour() {
     assert_eq!(extract_title(""), "Untitled");
     assert_eq!(extract_title("   \n\t\n"), "Untitled");
 
+    assert_eq!(
+        extract_title("# ==Important== heading\nbody"),
+        "Important heading"
+    );
+
     let long = "x".repeat(120);
     assert_eq!(extract_title(&long), "x".repeat(50));
 }
