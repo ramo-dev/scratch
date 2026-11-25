@@ -26,7 +26,8 @@ browser, with optional native desktop builds for macOS, Windows, and Linux.
 - **Embeds** — YouTube/Vimeo/generic iframe embeds and a Mermaid diagram block (with paste
   auto-detection and an Edit/Preview toggle)
 - **Task lists** — real checkboxes in the editor, stored as portable `- [ ]` markdown
-- **Full-width tables** — readable grid with column dividers, resizing-free layout
+- **Full-width tables** — readable grid with column dividers; the insert popover takes custom
+  row/column counts, not just the quick 5×5 grid
 - **Heading anchors** — hover a heading for a subtle right-side anchor that copies a portable
   markdown link to that section; pasted `#slug` links scroll within the note
 - **Theme tokens** — import shadcn/tweakcn token blocks, save presets, and customise colours

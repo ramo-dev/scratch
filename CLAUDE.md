@@ -49,6 +49,7 @@ export CARGO_HOME=$PWD/.cargo-home
   `node scripts/smoke-mermaid.cjs`, `node scripts/smoke-highlight.cjs` (same local server).
 - Font size controls + markdown round-trip: `node scripts/smoke-font-size.cjs`.
 - Heading anchors (hover/copy/internal scroll): `node scripts/smoke-heading-anchors.cjs`.
+- Table picker custom sizes: `node scripts/smoke-table-picker.cjs`.
 - Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
   `node scripts/smoke-formats.cjs`.
 
@@ -113,6 +114,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   step the selection through `0.7em … 2.5em`; `Mod+Shift+.` / `Mod+Shift+,` do the same from the
   keyboard. A caret keeps a stored size for the next typed text, 1em removes the span, and colour +
   size merge into one `<span>` per run instead of overwriting each other.
+- Tables: the toolbar table picker keeps the 5×5 quick grid and adds Rows/Columns fields
+  (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
+  and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
+  tables with a header row.
 - Heading anchors: hovering a heading fades in a subtle right-side `#` (smooth opacity/translate
   transition); clicking copies `[Heading](#slug)` and flips the glyph to a check. Internal `#slug`
   markdown links smooth-scroll to the matching heading and flash it. The ids/classes are DOM
