@@ -618,38 +618,46 @@ html.dark {
   overflow-x: auto;
 }
 
-/* Links - solid bottom border, muted at rest */
+/* Links - primary/accent colour with a soft matching underline */
 .prose :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-  color: var(--color-text);
+  color: var(--color-accent);
   text-decoration: none;
   font-weight: 500;
-  border-bottom: 1px solid currentcolor;
-  transition: color 0.15s;
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--color-accent) 45%, transparent);
+  transition: color 0.15s, border-color 0.15s;
 }
 .prose
   :where(a):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
-  color: var(--color-text-muted);
+  color: color-mix(in oklab, var(--color-accent) 70%, var(--color-text));
+  border-bottom-color: var(--color-accent);
 }
 
-/* Wikilinks - dashed bottom border to distinguish from external links */
+/* Wikilinks - dashed border keeps them distinct from external links */
 .prose span[data-wikilink] {
-  color: var(--color-text);
+  color: var(--color-accent);
   text-decoration: none;
   font-weight: 500;
-  border-bottom: 1px dashed currentcolor;
+  border-bottom: 1px dashed
+    color-mix(in oklab, var(--color-accent) 55%, transparent);
   cursor: pointer;
-  transition: color 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
 .prose span[data-wikilink]:hover {
-  color: var(--color-text-muted);
+  color: color-mix(in oklab, var(--color-accent) 70%, var(--color-text));
+  border-bottom-color: var(--color-accent);
 }
 
 /* Blockquotes */
 .prose
   :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
   color: var(--color-text-muted);
-  border-left-color: var(--color-border);
-  border-inline-start-color: var(--color-border);
+  border-left-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+  border-inline-start-color: color-mix(
+    in oklab,
+    var(--color-accent) 45%,
+    transparent
+  );
 }
 
 /* Search match highlighting - uses the selection color */
@@ -662,9 +670,14 @@ html.dark {
 
 /* Horizontal rules */
 .prose :where(hr):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
-  border-color: color-mix(in srgb, var(--color-text) 15%, transparent);
+  border-color: color-mix(in oklab, var(--color-accent) 30%, transparent);
   margin-top: 1.75em;
   margin-bottom: 1.75em;
+}
+
+/* Accent caret makes the insertion point easy to spot */
+[contenteditable="true"] {
+  caret-color: var(--color-accent);
 }
 
 /* Prose spacing - fixed paragraph spacing */
@@ -899,7 +912,16 @@ table.not-prose tr:last-child td {
 .prose table th,
 table.not-prose th {
   font-weight: var(--editor-bold-weight);
-  background-color: var(--color-bg-muted);
+  background-color: color-mix(
+    in oklab,
+    var(--color-accent) 8%,
+    var(--color-bg-muted)
+  );
+  border-bottom-color: color-mix(
+    in oklab,
+    var(--color-accent) 35%,
+    transparent
+  );
 }
 
 /* Remove all margins inside table cells - cell padding handles spacing */

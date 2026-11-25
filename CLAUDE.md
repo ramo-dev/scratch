@@ -93,6 +93,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   wikilink node, so the saved markdown is always `[[Title]]` (single-tenant, no user mentions).
 - Folder moves: when `foldersEnabled` is on, drag a note (or multi-selection) onto a folder/root row,
   or use the note context menu → **Move to folder…**. When it is off there is no movement UI.
+- Theme accents: links (external solid underline, wikilinks dashed), the caret, blockquote rail,
+  horizontal rules, table header wash and the active toolbar button all use `--color-accent`, which
+  the theme-token bridge maps from `--primary`. Default (monochrome) themes keep links text-coloured
+  with an underline; a coloured primary turns them into the accent.
 - Theme tokens: Appearance → **Theme tokens** → **Import tokens…** accepts a shadcn/tweakcn block
   (`:root` + `.dark` custom properties); at-rules are ignored. Tokens persist as presets in
   `settings.themeTokens` / `themeTokenPresets`, are injected via `<style id="scratch-theme-tokens">`,

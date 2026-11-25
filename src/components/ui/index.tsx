@@ -52,7 +52,7 @@ export function ToolbarButton({
         "h-7 w-7 flex items-center justify-center text-sm rounded transition-colors shrink-0",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
         isActive
-          ? "bg-bg-muted text-text"
+          ? "bg-accent/10 text-accent"
           : "hover:bg-bg-muted text-text-muted",
         className
       )}
