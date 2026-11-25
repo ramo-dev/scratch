@@ -395,3 +395,81 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   bottom: -6.5px;
   transform: rotate(225deg);
 }
+
+/* ---------------------------------------------------------------------------
+   Right-side heading anchors
+   A subtle "#" appears with a soft slide/fade on heading hover; clicking copies
+   a markdown link and flips briefly to a check. Internal #slug links smooth-
+   scroll and flash the target heading.
+   --------------------------------------------------------------------------- */
+.prose :where(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 1.5rem;
+}
+
+.heading-anchor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.45rem;
+  vertical-align: middle;
+  border-radius: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  opacity: 0;
+  transform: translateX(-3px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.prose :where(h1, h2, h3, h4, h5, h6):hover .heading-anchor {
+  opacity: 0.7;
+  transform: translateX(0);
+}
+
+.heading-anchor:hover {
+  opacity: 1;
+  color: var(--color-accent);
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.heading-anchor:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.heading-anchor-copied {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--color-accent);
+}
+
+.heading-flash {
+  border-radius: 0.25rem;
+  animation: heading-flash 900ms ease-out;
+}
+
+@keyframes heading-flash {
+  from {
+    background-color: color-mix(in oklab, var(--color-accent) 16%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media print {
+  .heading-anchor {
+    display: none;
+  }
+}

@@ -48,6 +48,7 @@ export CARGO_HOME=$PWD/.cargo-home
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
   `node scripts/smoke-mermaid.cjs`, `node scripts/smoke-highlight.cjs` (same local server).
 - Font size controls + markdown round-trip: `node scripts/smoke-font-size.cjs`.
+- Heading anchors (hover/copy/internal scroll): `node scripts/smoke-heading-anchors.cjs`.
 - Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
   `node scripts/smoke-formats.cjs`.
 
@@ -112,6 +113,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   step the selection through `0.7em … 2.5em`; `Mod+Shift+.` / `Mod+Shift+,` do the same from the
   keyboard. A caret keeps a stored size for the next typed text, 1em removes the span, and colour +
   size merge into one `<span>` per run instead of overwriting each other.
+- Heading anchors: hovering a heading fades in a subtle right-side `#` (smooth opacity/translate
+  transition); clicking copies `[Heading](#slug)` and flips the glyph to a check. Internal `#slug`
+  markdown links smooth-scroll to the matching heading and flash it. The ids/classes are DOM
+  decorations only (built from heading text, duplicates get `-1`, `-2`), never written to markdown.
 - Highlights: the toolbar/bubble highlight button opens a palette popover (five colours, hex
   field, native picker). The default yellow keeps portable `==text==`; other colours serialize as
   `<mark data-highlight-color="#rrggbb">text</mark>`. Opening the palette with the caret inside an

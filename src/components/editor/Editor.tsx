@@ -35,6 +35,7 @@ import { Iframe, normalizeEmbedUrl } from "./extensions/Iframe";
 import { Callout, type CalloutType } from "./extensions/Callout";
 import { Comment } from "./extensions/Comment";
 import { ColoredHighlight } from "./extensions/Highlight";
+import { HeadingAnchor, flashHeading } from "./extensions/HeadingAnchor";
 import { IframeDialog } from "./IframeDialog";
 import { CommentPopover, type CommentAnchor } from "./CommentPopover";
 import { HighlightPopover } from "./HighlightPopover";
@@ -1360,6 +1361,9 @@ export function Editor({
     ((anchor: CommentAnchor) => void) | null
   >(null);
   const adjustFontSizeRef = useRef<((direction: 1 | -1) => void) | null>(null);
+  const copyHeadingLinkRef = useRef<
+    ((heading: string, slug: string) => void) | null
+  >(null);
 
   const openHighlightPopover = useCallback((anchor: CommentAnchor) => {
     const instance = editorRef.current;
@@ -1437,6 +1441,18 @@ export function Editor({
   }, []);
 
   adjustFontSizeRef.current = adjustFontSize;
+
+  // Right-side heading anchors copy a portable markdown link to the heading.
+  const copyHeadingLink = useCallback(async (heading: string, slug: string) => {
+    try {
+      await writeClipboardText(`[${heading}](#${slug})`);
+      toast.success("Heading link copied");
+    } catch {
+      toast.error("Couldn't copy heading link");
+    }
+  }, []);
+
+  copyHeadingLinkRef.current = copyHeadingLink;
 
   useEffect(() => {
     const handler = () => openCommentForBlockRef.current?.();
@@ -1999,6 +2015,9 @@ export function Editor({
       }),
       UnderlineMarkdown,
       ColoredHighlight,
+      HeadingAnchor.configure({
+        onCopy: (heading, slug) => copyHeadingLinkRef.current?.(heading, slug),
+      }),
       TextStyleMarkdown,
       Color,
       FontSize,
@@ -2405,9 +2424,29 @@ export function Editor({
         return;
       }
 
-      // Prevent links from opening unless Cmd/Ctrl+Click
+      // Internal heading links (#slug) smooth-scroll to the heading instead of
+      // opening a URL; the anchor button copies links in this same format.
       const link = target.closest("a");
       if (link) {
+        const rawHref = link.getAttribute("href") ?? "";
+        if (rawHref.startsWith("#")) {
+          e.preventDefault();
+          const slug = decodeURIComponent(rawHref.slice(1));
+          const heading = editor.view.dom.querySelector<HTMLElement>(
+            `[id="${CSS.escape(slug)}"]`,
+          );
+          const container = scrollContainerRef.current;
+          if (heading && container) {
+            const top =
+              heading.getBoundingClientRect().top -
+              container.getBoundingClientRect().top +
+              container.scrollTop -
+              24;
+            container.scrollTo({ top, behavior: "smooth" });
+            flashHeading(editor.view, slug);
+          }
+          return;
+        }
         e.preventDefault();
         if ((e.metaKey || e.ctrlKey) && link.href) {
           // Use raw href attribute and normalize to handle protocol-less URLs

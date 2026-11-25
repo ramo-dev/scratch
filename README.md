@@ -27,6 +27,8 @@ browser, with optional native desktop builds for macOS, Windows, and Linux.
   auto-detection and an Edit/Preview toggle)
 - **Task lists** — real checkboxes in the editor, stored as portable `- [ ]` markdown
 - **Full-width tables** — readable grid with column dividers, resizing-free layout
+- **Heading anchors** — hover a heading for a subtle right-side anchor that copies a portable
+  markdown link to that section; pasted `#slug` links scroll within the note
 - **Theme tokens** — import shadcn/tweakcn token blocks, save presets, and customise colours
 - **Folders & navigation** — drag-and-drop or menu-based moves when folders are enabled, plus
   `@Note` references alongside `[[wikilinks]]`
