@@ -47,6 +47,7 @@ export CARGO_HOME=$PWD/.cargo-home
   `scratch-server` on `:8793` (rebuild `dist/` first).
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
   `node scripts/smoke-mermaid.cjs`, `node scripts/smoke-highlight.cjs` (same local server).
+- Font size controls + markdown round-trip: `node scripts/smoke-font-size.cjs`.
 - Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
   `node scripts/smoke-formats.cjs`.
 
@@ -61,6 +62,7 @@ standard markdown:
 | underline | `<u>text</u>` |
 | highlight | `==text==` (default) or `<mark data-highlight-color="#rrggbb">text</mark>` (palette colour) |
 | text colour | `<span style="color:#rrggbb">text</span>` |
+| font size | `<span style="font-size:1.25em">text</span>` (combines with colour: `<span style="color:#rrggbb;font-size:1.1em">text</span>`) |
 | superscript / subscript | `<sup>…</sup>` / `<sub>…</sub>` |
 | embed (YouTube/Vimeo/generic https) | `:::iframe {src="…" width=… height=… title="…"} :::` |
 | callout | `:::callout {type="info|tip|warning|danger" title="…"}` … `:::` |
@@ -106,6 +108,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   coloured headings never leak `<u>`/`<span>` into the sidebar.
 - Deleting a folder deletes its whole subtree (desktop `remove_dir_all` semantics); the confirmation
   dialog shows how many notes will be deleted.
+- Font size: toolbar A−/A+ buttons (and the same two buttons in the selection bubble menu)
+  step the selection through `0.7em … 2.5em`; `Mod+Shift+.` / `Mod+Shift+,` do the same from the
+  keyboard. A caret keeps a stored size for the next typed text, 1em removes the span, and colour +
+  size merge into one `<span>` per run instead of overwriting each other.
 - Highlights: the toolbar/bubble highlight button opens a palette popover (five colours, hex
   field, native picker). The default yellow keeps portable `==text==`; other colours serialize as
   `<mark data-highlight-color="#rrggbb">text</mark>`. Opening the palette with the caret inside an

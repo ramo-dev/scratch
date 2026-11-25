@@ -20,6 +20,7 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Underline from "@tiptap/extension-underline";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
+import { FontSize } from "@tiptap/extension-text-style/font-size";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import TaskList from "@tiptap/extension-task-list";
@@ -114,6 +115,8 @@ import {
   UnderlineIcon,
   StrikethroughIcon,
   HighlightIcon,
+  FontIncreaseIcon,
+  FontDecreaseIcon,
   TextColorIcon,
   SuperscriptIcon,
   SubscriptIcon,
@@ -343,6 +346,8 @@ interface FormatBarProps {
   onEmbed: () => void;
   onAddComment: () => void;
   onHighlight: (anchor: CommentAnchor) => void;
+  onFontSizeIncrease: () => void;
+  onFontSizeDecrease: () => void;
 }
 
 // Markdown serializers for marks without an official spec.
@@ -392,7 +397,7 @@ interface MarkdownTokenizerHelpers {
 interface HtmlMarkToken extends MarkdownToken {
   text: string;
   tokens?: MarkdownToken[];
-  attrs?: { color?: string };
+  attrs?: { color?: string; fontSize?: string };
 }
 
 /**
@@ -429,16 +434,41 @@ function htmlInlineMarkTokenizer(name: string, tagName: string) {
   };
 }
 
+const FONT_SIZE_VALUE =
+  /^(\d+(?:\.\d+)?)(em|rem|%|px|pt)$/i;
+
+/** Keep stored sizes canonical and sane: relative units, 6-96px equivalent. */
+function normalizeMarkdownFontSize(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = FONT_SIZE_VALUE.exec(value.trim());
+  if (!match) return null;
+  const number = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  const px = unit === "em" || unit === "rem"
+    ? number * 16
+    : unit === "%"
+      ? number * 0.16
+      : unit === "pt"
+        ? (number * 96) / 72
+        : number;
+  if (!Number.isFinite(px) || px < 6 || px > 96) return null;
+  return `${Number(number.toFixed(2))}${unit}`;
+}
+
 const TextStyleMarkdown = TextStyle.extend({
   priority: 1001,
 
   renderMarkdown(node, helpers) {
-    const raw =
+    const rawColor =
       typeof node.attrs?.color === "string" ? node.attrs.color : "";
-    const color = raw ? normalizeMarkdownColor(raw) : null;
+    const color = rawColor ? normalizeMarkdownColor(rawColor) : null;
+    const fontSize = normalizeMarkdownFontSize(node.attrs?.fontSize);
     const content = helpers.renderChildren(node);
-    if (!color) return content;
-    return `<span style="color:${color}">${content}</span>`;
+    if (!color && !fontSize) return content;
+    const styles: string[] = [];
+    if (color) styles.push(`color:${color}`);
+    if (fontSize) styles.push(`font-size:${fontSize}`);
+    return `<span style="${styles.join(";")}">${content}</span>`;
   },
 
   markdownTokenizer: {
@@ -455,28 +485,40 @@ const TextStyleMarkdown = TextStyle.extend({
       const open = /^<span\s+style="([^"]*)"\s*>/i.exec(src);
       if (!open) return undefined;
       const colorMatch = /(?:^|;)\s*color:\s*([^;"]+)/i.exec(open[1]);
-      if (!colorMatch) return undefined;
+      const sizeMatch = /(?:^|;)\s*font-size:\s*([^;"]+)/i.exec(open[1]);
       const closeIndex = src.toLowerCase().indexOf("</span>", open[0].length);
       if (closeIndex < 0) return undefined;
       const text = src.slice(open[0].length, closeIndex);
       if (!text) return undefined;
-      const color = normalizeMarkdownColor(colorMatch[1].trim());
+      const color = colorMatch
+        ? normalizeMarkdownColor(colorMatch[1].trim())
+        : null;
+      const fontSize = sizeMatch
+        ? normalizeMarkdownFontSize(sizeMatch[1].trim())
+        : null;
+      if (!color && !fontSize) return undefined;
+      const attrs: Record<string, string> = {};
+      if (color) attrs.color = color;
+      if (fontSize) attrs.fontSize = fontSize;
       return {
         type: "textStyle",
         raw: src.slice(0, closeIndex + "</span>".length),
         text,
         tokens: lexer.inlineTokens(text),
-        attrs: color ? { color } : {},
+        attrs,
       };
     },
   },
 
   parseMarkdown(rawToken: MarkdownToken, helpers: MarkdownParseHelpers) {
     const token = rawToken as HtmlMarkToken;
+    const attrs: Record<string, string> = {};
+    if (token.attrs?.color) attrs.color = token.attrs.color;
+    if (token.attrs?.fontSize) attrs.fontSize = token.attrs.fontSize;
     return helpers.applyMark(
       "textStyle",
       helpers.parseInline(token.tokens ?? []),
-      token.attrs?.color ? { color: token.attrs.color } : undefined,
+      Object.keys(attrs).length > 0 ? attrs : undefined,
     );
   },
 });
@@ -548,6 +590,107 @@ function unwrapCallout(editor: TiptapEditor): void {
     .run();
 }
 
+// Font-size steps (em, relative to the editor's base size). The default 1em is
+// omitted from the markdown span so plain text stays clean.
+const FONT_SIZE_STEPS = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2, 2.25, 2.5];
+
+function fontSizeToEm(value: unknown): number {
+  if (typeof value !== "string") return 1;
+  const match = /^(\d+(?:\.\d+)?)\s*(em|rem|%|px|pt)?$/i.exec(value.trim());
+  if (!match) return 1;
+  const amount = Number(match[1]);
+  const unit = (match[2] ?? "em").toLowerCase();
+  const em =
+    unit === "em" || unit === "rem"
+      ? amount
+      : unit === "%"
+        ? amount / 100
+        : unit === "px"
+          ? amount / 16
+          : (amount * 96) / 72 / 16;
+  return Number.isFinite(em) && em > 0 ? em : 1;
+}
+
+/** Next step in the requested direction; null = reset to default, undefined = no-op. */
+function nextFontSize(currentEm: number, direction: 1 | -1): string | null | undefined {
+  const epsilon = 0.001;
+  if (direction > 0) {
+    const next = FONT_SIZE_STEPS.find((step) => step > currentEm + epsilon);
+    if (next === undefined) return undefined;
+    return Math.abs(next - 1) < epsilon ? null : `${next}em`;
+  }
+  const smaller = [...FONT_SIZE_STEPS]
+    .reverse()
+    .find((step) => step < currentEm - epsilon);
+  if (smaller === undefined) return undefined;
+  return Math.abs(smaller - 1) < epsilon ? null : `${smaller}em`;
+}
+
+/**
+ * Merge textStyle attributes (colour / font-size) across a selection without
+ * dropping the other attribute on each run, and keep stored marks in sync for a
+ * collapsed caret so the next typed text inherits the size.
+ */
+function mergeTextStyleAttrs(
+  editor: TiptapEditor,
+  patch: Record<string, string | null>,
+): void {
+  editor
+    .chain()
+    .focus()
+    .command(({ tr, state }) => {
+      const markType = state.schema.marks.textStyle;
+      if (!markType) return false;
+      const clean = (attrs: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(attrs).filter(
+            ([, value]) => value !== null && value !== undefined && value !== "",
+          ),
+        );
+      const { from, to, empty } = state.selection;
+
+      if (empty) {
+        const current = editor.getAttributes("textStyle") as Record<string, unknown>;
+        const attrs = clean({ ...current, ...patch });
+        const others = (state.storedMarks ?? []).filter((mark) => mark.type !== markType);
+        tr.setStoredMarks(
+          Object.keys(attrs).length > 0
+            ? [...others, markType.create(attrs)]
+            : others.length > 0
+              ? others
+              : null,
+        );
+        return true;
+      }
+
+      const runs: Array<{
+        from: number;
+        to: number;
+        attrs: Record<string, unknown>;
+      }> = [];
+      tr.doc.nodesBetween(from, to, (node, pos) => {
+        if (!node.isText) return;
+        const start = Math.max(pos, from);
+        const end = Math.min(pos + node.nodeSize, to);
+        if (start >= end) return;
+        const existing = node.marks.find((mark) => mark.type === markType);
+        runs.push({
+          from: start,
+          to: end,
+          attrs: clean({ ...(existing?.attrs ?? {}), ...patch }),
+        });
+      });
+      tr.removeMark(from, to, markType);
+      for (const run of runs) {
+        if (Object.keys(run.attrs).length > 0) {
+          tr.addMark(run.from, run.to, markType.create(run.attrs));
+        }
+      }
+      return true;
+    })
+    .run();
+}
+
 // FormatBar must re-render with parent to reflect editor.isActive() state changes
 // (editor instance is mutable, so memo would cause stale active states)
 function FormatBar({
@@ -558,6 +701,8 @@ function FormatBar({
   onEmbed,
   onAddComment,
   onHighlight,
+  onFontSizeIncrease,
+  onFontSizeDecrease,
 }: FormatBarProps) {
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
@@ -663,7 +808,7 @@ function FormatBar({
                     )}
                     style={{ backgroundColor: color.value }}
                     onClick={() => {
-                      editor.chain().focus().setColor(color.value).run();
+                      mergeTextStyleAttrs(editor, { color: color.value });
                       setColorMenuOpen(false);
                     }}
                   />
@@ -672,7 +817,7 @@ function FormatBar({
             </div>
             <DropdownMenu.Item
               className="mt-2 px-1.5 py-1 text-xs text-text-muted rounded cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-1.5"
-              onSelect={() => editor.chain().focus().unsetColor().run()}
+              onSelect={() => mergeTextStyleAttrs(editor, { color: null })}
             >
               <XIcon className="w-3.5 h-3.5 stroke-[1.6]" />
               Reset colour
@@ -680,6 +825,18 @@ function FormatBar({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      <ToolbarButton
+        onClick={onFontSizeDecrease}
+        title={`Decrease font size (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}},)`}
+      >
+        <FontDecreaseIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={onFontSizeIncrease}
+        title={`Increase font size (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}.)`}
+      >
+        <FontIncreaseIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleSuperscript().run()}
         isActive={editor.isActive("superscript")}
@@ -1202,6 +1359,7 @@ export function Editor({
   const openHighlightPopoverRef = useRef<
     ((anchor: CommentAnchor) => void) | null
   >(null);
+  const adjustFontSizeRef = useRef<((direction: 1 | -1) => void) | null>(null);
 
   const openHighlightPopover = useCallback((anchor: CommentAnchor) => {
     const instance = editorRef.current;
@@ -1265,6 +1423,20 @@ export function Editor({
   }, [highlightPopover]);
 
   openHighlightPopoverRef.current = openHighlightPopover;
+
+  // -------------------------------------------------------------------------
+  // Font size: step the selected text (or the stored mark at a caret) up/down.
+  // -------------------------------------------------------------------------
+  const adjustFontSize = useCallback((direction: 1 | -1) => {
+    const instance = editorRef.current;
+    if (!instance) return;
+    const current = fontSizeToEm(instance.getAttributes("textStyle").fontSize);
+    const next = nextFontSize(current, direction);
+    if (next === undefined) return;
+    mergeTextStyleAttrs(instance, { fontSize: next });
+  }, []);
+
+  adjustFontSizeRef.current = adjustFontSize;
 
   useEffect(() => {
     const handler = () => openCommentForBlockRef.current?.();
@@ -1829,6 +2001,7 @@ export function Editor({
       ColoredHighlight,
       TextStyleMarkdown,
       Color,
+      FontSize,
       SuperscriptMarkdown,
       SubscriptMarkdown,
       Iframe,
@@ -1910,6 +2083,20 @@ export function Editor({
           event.preventDefault();
           openCommentFromSelectionRef.current?.();
           return true;
+        }
+        // Mod+Shift+. / Mod+Shift+, step the font size (Google Docs style).
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey) {
+          const key = event.key;
+          if (key === "." || key === ">") {
+            event.preventDefault();
+            adjustFontSizeRef.current?.(1);
+            return true;
+          }
+          if (key === "," || key === "<") {
+            event.preventDefault();
+            adjustFontSizeRef.current?.(-1);
+            return true;
+          }
         }
         if (event.key === "Tab") {
           // Allow default tab behavior (indent in lists, etc.)
@@ -3268,6 +3455,8 @@ export function Editor({
           onEmbed={openEmbedDialog}
           onAddComment={() => openCommentFromSelectionRef.current?.()}
           onHighlight={(anchor) => openHighlightPopoverRef.current?.(anchor)}
+          onFontSizeIncrease={() => adjustFontSizeRef.current?.(1)}
+          onFontSizeDecrease={() => adjustFontSizeRef.current?.(-1)}
         />
       </div>
 
@@ -3574,6 +3763,25 @@ export function Editor({
                     >
                       <CommentIcon className="w-3.5 h-3.5 stroke-[1.8]" />
                       Comment
+                    </button>
+                    <div className="mx-0.5 h-4 w-px bg-border" />
+                    <button
+                      type="button"
+                      aria-label="Decrease font size"
+                      title="Decrease font size"
+                      className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted"
+                      onClick={() => adjustFontSizeRef.current?.(-1)}
+                    >
+                      <FontDecreaseIcon className="w-4 h-4 stroke-[1.7]" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Increase font size"
+                      title="Increase font size"
+                      className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted"
+                      onClick={() => adjustFontSizeRef.current?.(1)}
+                    >
+                      <FontIncreaseIcon className="w-4 h-4 stroke-[1.7]" />
                     </button>
                   </BubbleMenu>
                 )}

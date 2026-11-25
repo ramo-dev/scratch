@@ -12,6 +12,8 @@ const fixture = [
 "",
 "Colour: <span style=\"color:#dc2626\">red plain</span>, **<span style=\"color:#2563eb\">bold blue</span>**, <span style=\"color:#16a34a\">green with **bold** and ==highlight==</span>.",
 "",
+"Size: <span style=\"font-size:1.4em\">larger words</span> and <span style=\"color:#2563eb;font-size:0.9em\">small blue</span> with **bold**.",
+"",
 "Sup/sub: x<sup>2</sup> and <sub>2</sub>, <sup>**bold sup**</sup>, <sub><span style=\"color:#ca8a04\">coloured sub</span></sub>, <sup><sub>==M==</sub></sup>.",
 "",
 "Link: [**bold link**](https://example.com) and [<u>underlined link</u>](https://example.org).",
@@ -58,6 +60,7 @@ const fixture = [
       u:q('u'), strong:q('strong'), em:q('em'), strike:q('s'),
       marks:q('mark:not([data-comment-id])'), comments:q('mark[data-comment-id]'),
       colored:q('mark[data-highlight-color]'), spans:q('span[style*="color"]'),
+      sized:q('span[style*="font-size"]'),
       sup:q('sup'), sub:q('sub'), callouts:q('[data-callout]'),
       tasks:q('ul[data-type="taskList"]'), tables:q('table'), iframes:q('iframe'),
       wikilinks:q('span[data-wikilink]'), katex:q('.katex'),
@@ -97,6 +100,7 @@ const fixture = [
     if (!v.comments) failures.push(`${label}: missing comment mark`);
     if (!v.colored) failures.push(`${label}: missing coloured highlight`);
     if (!v.spans) failures.push(`${label}: missing colour span`);
+    if (v.sized < 2) failures.push(`${label}: missing font-size spans`);
     const literals=Object.entries(v.literals).filter(([,n])=>n>0);
     if (literals.length) failures.push(`${label}: literal markdown leaked: ${JSON.stringify(literals)}`);
   }

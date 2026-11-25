@@ -22,7 +22,7 @@ browser, with optional native desktop builds for macOS, Windows, and Linux.
 - **Comment annotations** — Google-Docs-style comments on highlighted text with per-comment
   colours, markdown comment bodies, and a clean popover to read, edit, or delete them
 - **Callouts** — `:::callout` blocks (note / tip / warning / danger) rendered as tinted panels
-- **More inline formatting** — underline, text colour, superscript/subscript, and `==highlight==` with a colour palette
+- **More inline formatting** — underline, text colour, font sizing, superscript/subscript, and `==highlight==` with a colour palette
 - **Embeds** — YouTube/Vimeo/generic iframe embeds and a Mermaid diagram block (with paste
   auto-detection and an Edit/Preview toggle)
 - **Task lists** — real checkboxes in the editor, stored as portable `- [ ]` markdown
