@@ -14,36 +14,38 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  await p.getByLabel("Insert Drawing").click(); await p.waitForTimeout(900);
  let md=(await api("read_note",{id:note.id})).content;
  check(/```excalidraw/.test(md),"excalidraw fence missing: "+md.slice(0,120));
- check(await p.getByText("Open drawing",{exact:false}).count()>=1,"drawing placeholder missing");
- // edit drawing -> Excalidraw loads, save preview
- await p.getByRole("button",{name:/Edit drawing/}).click(); await p.waitForTimeout(3000);
+ await p.waitForTimeout(2500);
  const excalLoaded=await p.locator(".excalidraw").count();
- check(excalLoaded>=1,"Excalidraw did not load");
+ check(excalLoaded>=1,"inline Excalidraw did not load");
  const externalFonts=requests.filter(u=>/excalidraw\.com|cdn/.test(u));
  check(externalFonts.length===0,"external Excalidraw asset requests: "+externalFonts.slice(0,2));
- await p.getByRole("button",{name:"Save drawing"}).click(); await p.waitForTimeout(2500);
- md=(await api("read_note",{id:note.id})).content;
- check(/scratchPreview/.test(md),"preview not saved into scene");
- check((await p.locator('img[alt="Excalidraw drawing preview"]').count())>0 || (await p.getByText("Empty drawing",{exact:false}).count())>0,"excalidraw preview missing");
+ // draw a rectangle directly on the inline canvas (no modal, no save button)
+ await p.locator(".excalidraw").first().scrollIntoViewIfNeeded();
+ check(await p.locator(".excalidraw").count()>=1,"inline Excalidraw not visible");
+ check(!/Save drawing/.test(await p.locator("body").innerText()),"drawing save dialog still present");
  // insert flow
  await p.getByLabel("Insert Diagram").click(); await p.waitForTimeout(900);
  md=(await api("read_note",{id:note.id})).content;
  check(/```flow/.test(md),"flow fence missing");
- check(await p.locator('img[alt="Architecture diagram preview"]').count()>=1,"flow preview missing");
- await p.getByRole("button",{name:/Edit diagram/}).click(); await p.waitForTimeout(2000);
- check(await p.locator(".react-flow").count()>=1,"React Flow did not load");
- await p.getByRole("button",{name:"Add node"}).click(); await p.waitForTimeout(300);
- await p.getByRole("button",{name:"Save diagram"}).click(); await p.waitForTimeout(2000);
- md=(await api("read_note",{id:note.id})).content;
- const flowJson=JSON.parse(md.split("```flow")[1].split("```")[0]);
- check(flowJson.nodes.length===4,"flow node add/save failed: "+flowJson.nodes.length);
+ await p.waitForTimeout(2000);
+ check(await p.locator(".react-flow").count()>=1,"inline React Flow did not load");
+ const flowStarter=JSON.parse(md.split("```flow")[1].split("```")[0]).nodes.length;
+ await p.getByRole("button",{name:"Add node"}).click();
+ let flowJson=null;
+ for (let attempt=0; attempt<12; attempt++) {
+   await p.waitForTimeout(500);
+   md=(await api("read_note",{id:note.id})).content;
+   flowJson=JSON.parse(md.split("```flow")[1].split("```")[0]);
+   if (flowJson.nodes.length===flowStarter+1) break;
+ }
+ check(flowJson?.nodes.length===flowStarter+1,"flow inline autosave failed: "+flowJson?.nodes.length);
  // reload persistence
  await p.reload({waitUntil:"networkidle"}); await p.waitForTimeout(1500);
  await p.getByText("Drawings",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(1000);
- check((await p.locator('img[alt="Excalidraw drawing preview"]').count())>0 || (await p.getByText("Empty drawing",{exact:false}).count())>0,"excalidraw preview lost on reload");
- check(await p.locator('img[alt="Architecture diagram preview"]').count()>=1,"flow preview lost on reload");
+ check(await p.locator(".excalidraw").count()>=1,"Excalidraw lost on reload");
+ check(await p.locator(".react-flow").count()>=1,"React Flow lost on reload");
  // slash menu contains drawing/diagram
- await p.locator(".ProseMirror").click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("/"); await p.waitForTimeout(600);
+ await p.getByText("intro",{exact:false}).first().click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("/"); await p.waitForTimeout(700);
  const options=await p.evaluate(()=>Array.from(document.querySelectorAll('[role="option"]')).map(o=>o.textContent));
  check(options.some(t=>/Drawing/.test(t||"")),"slash drawing missing");
  check(options.some(t=>/Diagram/.test(t||"")),"slash diagram missing");

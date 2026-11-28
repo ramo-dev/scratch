@@ -18,8 +18,8 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   // create drawing from sidebar +
   await p.getByLabel("New Canvas").click(); await p.waitForTimeout(300);
   await p.getByRole("menuitem",{name:/New Drawing/}).click(); await p.waitForTimeout(2500);
-  check(await p.locator(".excalidraw").count()>=1,"drawing editor did not open for new canvas");
-  await p.getByRole("button",{name:"Save drawing"}).click(); await p.waitForTimeout(2500);
+  check(await p.locator(".excalidraw").count()>=1,"drawing studio did not open for new canvas");
+  check(!/Save drawing/.test(await p.locator("body").innerText()),"drawing save dialog still present");
   const list1=await api("list_canvases");
   check(list1.length===1 && list1[0].kind==="excalidraw","canvas not created: "+JSON.stringify(list1));
   const canvasId=list1[0].id;
@@ -27,15 +27,23 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   // create diagram
   await p.getByLabel("New Canvas").click(); await p.waitForTimeout(300);
   await p.getByRole("menuitem",{name:/New Diagram/}).click(); await p.waitForTimeout(2500);
-  check(await p.locator(".react-flow").count()>=1,"flow editor did not open");
-  await p.getByRole("button",{name:"Add node"}).click(); await p.waitForTimeout(300);
-  await p.getByRole("button",{name:"Save diagram"}).click(); await p.waitForTimeout(2200);
-  const list2=await api("list_canvases");
+  check(await p.locator(".react-flow").count()>=1,"flow studio did not open");
+  await p.getByRole("button",{name:"Add node"}).click();
+  let list2=await api("list_canvases");
+  for (let attempt=0; attempt<12; attempt++) {
+    await p.waitForTimeout(400);
+    list2=await api("list_canvases");
+    if (list2.find(c=>c.kind==="flow")?.preview) break;
+  }
   check(list2.length===2,"second canvas not created");
   const flow=list2.find(c=>c.kind==="flow");
   check(!!flow?.preview,"flow preview not stored");
   // rename canvas
-  await p.getByLabel("Canvas title").fill("System map"); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
+  await p.getByLabel("Canvas title").fill("System map"); await p.keyboard.press("Enter");
+  for (let attempt=0; attempt<10; attempt++) {
+    await p.waitForTimeout(300);
+    if ((await api("list_canvases")).some(c=>c.title==="System map")) break;
+  }
   check((await api("list_canvases")).some(c=>c.title==="System map"),"rename failed");
   // switch notes and embed canvas via slash
   await p.getByRole("tab",{name:"Notes"}).click(); await p.waitForTimeout(600);
@@ -46,7 +54,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   // picker
   check(await p.getByText("Embed a canvas",{exact:false}).count()>=1,"canvas picker missing");
   await p.getByText("System map",{exact:true}).last().click(); await p.waitForTimeout(1500);
-  let md=(await api("read_note",{id:note.id})).content; console.log("MD",md.slice(0,300));
+  let md=(await api("read_note",{id:note.id})).content;
   check(/:::canvas/.test(md),"canvas embed markdown missing");
   check(await p.getByText("shared reference",{exact:false}).count()>=1,"embed preview missing");
   // open canvas from embed

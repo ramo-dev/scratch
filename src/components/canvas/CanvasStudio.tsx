@@ -2,11 +2,6 @@ import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCanvases } from "../../context/CanvasesContext";
 import {
-  excalidrawPreviewUri,
-  flowPreviewSvg,
-  parseDrawingJson,
-} from "../../lib/drawings";
-import {
   ArrowLeftIcon,
   PencilIcon,
   SwatchIcon,
@@ -14,8 +9,11 @@ import {
   WorkflowIcon,
 } from "../icons";
 import { Button, Input } from "../ui";
-
-const DrawingEditor = lazy(() => import("../editor/DrawingEditor"));
+const CanvasSurface = lazy(() =>
+  import("../editor/CanvasSurface").then((module) => ({
+    default: module.CanvasSurface,
+  })),
+);
 
 export function CanvasStudio() {
   const {
@@ -26,36 +24,30 @@ export function CanvasStudio() {
     deleteCanvas,
     loading,
   } = useCanvases();
-  const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
+    "idle",
+  );
 
   useEffect(() => {
     setTitle(activeCanvas?.title ?? "");
-    setEditing(Boolean(activeCanvas && !activeCanvas.preview));
-  }, [activeCanvas?.id, activeCanvas?.preview, activeCanvas?.title]);
+    setSaveState("idle");
+  }, [activeCanvas?.id, activeCanvas?.title]);
 
-  const handleSave = useCallback(
-    async (json: string) => {
+  const handleChange = useCallback(
+    async (json: string, preview?: string) => {
       if (!activeCanvas) return;
+      setSaveState("saving");
       try {
-        const parsed = parseDrawingJson(json);
-        const preview =
-          activeCanvas.kind === "excalidraw"
-            ? typeof parsed?.scratchPreview === "string"
-              ? parsed.scratchPreview
-              : null
-            : parsed
-              ? flowPreviewSvg(parsed)
-              : null;
         await saveCanvas({
           id: activeCanvas.id,
           scene: json,
-          preview,
+          preview: preview ?? null,
           title: title.trim() || undefined,
         });
-        setEditing(false);
-        toast.success("Canvas saved");
+        setSaveState("saved");
       } catch (error) {
+        setSaveState("idle");
         toast.error("Failed to save canvas");
         console.error(error);
       }
@@ -81,12 +73,6 @@ export function CanvasStudio() {
       </div>
     );
   }
-
-  const previewUri = activeCanvas.preview
-    ? activeCanvas.kind === "excalidraw"
-      ? excalidrawPreviewUri(activeCanvas.preview)
-      : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(activeCanvas.preview)}`
-    : null;
 
   return (
     <div className="flex h-full flex-1 flex-col bg-bg text-text">
@@ -123,10 +109,14 @@ export function CanvasStudio() {
         <span className="rounded-full bg-bg-muted px-2 py-0.5 text-2xs uppercase tracking-wide text-text-muted">
           {activeCanvas.kind === "flow" ? "Diagram" : "Drawing"}
         </span>
+        <span className="text-2xs text-text-muted">
+          {saveState === "saving"
+            ? "Saving…"
+            : saveState === "saved"
+              ? "Saved"
+              : ""}
+        </span>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-            <PencilIcon className="mr-1 h-3.5 w-3.5" /> Edit canvas
-          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -144,35 +134,23 @@ export function CanvasStudio() {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto p-6">
-        {previewUri ? (
-          <img
-            src={previewUri}
-            alt={`${activeCanvas.title} preview`}
-            className="mx-auto max-w-full rounded-lg border border-border bg-white"
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border">
-            <p className="text-sm text-text-muted">
-              This canvas has no preview yet.
-            </p>
-            <Button size="sm" variant="primary" onClick={() => setEditing(true)}>
-              Open canvas editor
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {editing && (
-        <Suspense fallback={null}>
-          <DrawingEditor
+      <div className="min-h-0 flex-1">
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center text-xs text-text-muted">
+              Loading canvas…
+            </div>
+          }
+        >
+          <CanvasSurface
+            key={activeCanvas.id}
             kind={activeCanvas.kind}
             initialJson={activeCanvas.scene}
-            onSave={(json) => void handleSave(json)}
-            onClose={() => setEditing(false)}
+            onChange={(json, preview) => void handleChange(json, preview)}
+            className="h-full"
           />
         </Suspense>
-      )}
+      </div>
     </div>
   );
 }

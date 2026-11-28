@@ -1,0 +1,52 @@
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { DecorationSet } from "@tiptap/pm/view";
+
+export const searchHighlightPluginKey = new PluginKey("searchHighlight");
+
+export interface SearchHighlightOptions {
+  matches: Array<{ from: number; to: number }>;
+  currentIndex: number;
+}
+
+export const SearchHighlight = Extension.create<SearchHighlightOptions>({
+  name: "searchHighlight",
+
+  addOptions() {
+    return {
+      matches: [],
+      currentIndex: 0,
+    };
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: searchHighlightPluginKey,
+        state: {
+          init: () => DecorationSet.empty,
+          apply: (tr, oldSet) => {
+            // Map decorations through document changes
+            const set = oldSet.map(tr.mapping, tr.doc);
+
+            // Check if we need to update decorations (from transaction meta)
+            const meta = tr.getMeta(searchHighlightPluginKey);
+            if (meta !== undefined) {
+              return meta.decorationSet;
+            }
+
+            return set;
+          },
+        },
+        props: {
+          decorations: (state) => {
+            return searchHighlightPluginKey.getState(state);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+// GridPicker component for table insertion
+// Data source for preview mode — bypasses NotesContext

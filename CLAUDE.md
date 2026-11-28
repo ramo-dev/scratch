@@ -135,18 +135,23 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   tables with a header row.
 - Canvases library (web backend): the sidebar has a **Notes / Canvases** toggle above the
   workspace title. Canvases are first-class records in SQLite (`canvases` table: title, kind,
-  folder, scene JSON, cached SVG preview) with their own studio (preview, rename, delete, edit in
-  the same Excalidraw/React Flow editors). The `+` menu creates a Drawing or Diagram; note refs
+  folder, scene JSON, cached SVG preview). Selecting one opens the live Excalidraw/React Flow
+  canvas directly in the studio (rename/delete in the header) and edits autosave with a debounce;
+  there is no preview/edit dialog. The `+` menu creates a Drawing or Diagram; note refs
   `:::canvas {#id} :::` embed a canvas **by reference**, so edits update every note that embeds it.
   Canvas commands (`list_canvases`, `read_canvas`, `create_canvas`, `save_canvas`,
   `delete_canvas`) live in the web backend; the desktop build hides the mode until parity.
 - Drawings: use Insert → **Drawing** / **Diagram** or `/drawing` / `/flow`. Drawings are
   fenced code blocks (`excalidraw`, `flow`) containing editable JSON, so they stay portable and
-  round-trip through markdown; each block is an individual canvas and a note can contain several.
-  Previews render from a cached SVG (Excalidraw) or a generated static SVG (flow). Editing opens a
-  lazy-loaded full-screen editor (Excalidraw or React Flow) and saving rewrites only that fence.
-  Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets are self-hosted
-  under `public/excalidraw-assets/` (no CDN or account dependency).
+  round-trip through markdown. The block renders the **live Excalidraw/React Flow canvas inline**
+  (no preview or edit dialog); edits debounce back into that fence, and each block is an
+  individual canvas. Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
+  are self-hosted under `public/excalidraw-assets/` (no CDN or account dependency).
+- Editor structure: `Editor.tsx` owns the TipTap lifecycle; the formatting markdown specs live in
+  `editor/formatting.ts`, the toolbar/selection popover in `editor/components/`, search/heading
+  range helpers in `editor/helpers/`, and drawing surfaces in `editor/CanvasSurface.tsx`. Shared
+  tool registry/layout stays in `src/lib/editorLayout.ts`. A pre-refactor copy of the old
+  monolith is kept at `.build/backups/components/editor/Editor.tsx.bak` (not shipped).
 - Toolbars: the settings icon at the right end of the toolbar opens **Customize tools** — a grouped
   popover (Text / Headings / Blocks / Insert / Align) with icons and markers for the current surface.
   Click a tile to add/remove (drag it to the toolbar for a position, drag a toolbar tool onto the
