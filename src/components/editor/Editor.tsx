@@ -48,7 +48,6 @@ import {
 import { isMermaidDiagram } from "../../lib/mermaid";
 import {
   applyFormatBarLayout,
-  getEditorLayout,
   sectionOrder,
   useEditorLayout,
 } from "../../lib/editorLayout";
@@ -1261,7 +1260,6 @@ export function Editor({
   const notesCtx = useOptionalNotes();
   const bubbleLayout = useEditorLayout();
   const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
-  const { setEditorLayout } = useTheme();
 
   const currentNote = previewMode
     ? previewMode.content !== null
@@ -2527,22 +2525,6 @@ export function Editor({
   }, [searchQuery, editor, findMatches, updateSearchDecorations]);
 
   // Handle clicks on wikilinks and external links
-  useEffect(() => {
-    const reorder = (event: Event) => {
-      const { section, order } = (
-        event as CustomEvent<{ section: string; order: string[] }>
-      ).detail;
-      if (section !== "toolbar") return;
-      const layout = getEditorLayout();
-      void setEditorLayout({
-        ...layout,
-        toolbar: { ...layout.toolbar, order },
-      });
-    };
-    window.addEventListener("editor-layout-order", reorder);
-    return () => window.removeEventListener("editor-layout-order", reorder);
-  }, [setEditorLayout]);
-
   useEffect(() => {
     const openLayout = () => setLayoutDialogOpen(true);
     window.addEventListener("open-editor-layout", openLayout);

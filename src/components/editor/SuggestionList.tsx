@@ -17,6 +17,7 @@ interface SuggestionListProps<T> {
   command: (item: T) => void;
   itemKey: (item: T) => string;
   renderItem: (item: T, isSelected: boolean) => ReactNode;
+  footer?: ReactNode;
   emptyText?: string;
   width?: string;
 }
@@ -27,6 +28,7 @@ function SuggestionListInner<T>(
     command,
     itemKey,
     renderItem,
+    footer,
     emptyText = "No results",
     width = "w-64",
   }: SuggestionListProps<T>,
@@ -104,6 +106,7 @@ function SuggestionListInner<T>(
           {renderItem(item, selectedIndex === index)}
         </div>
       ))}
+      {footer}
     </div>
   );
 }

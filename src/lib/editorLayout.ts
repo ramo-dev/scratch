@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { getSettings, updateSettings } from "../services/notes";
+import { setToolDragData, getToolDragData, hasToolDrag } from "./toolDrag";
 
 /** Sections of the editor chrome whose items can be reordered/hidden. */
 export type LayoutSection = "toolbar" | "bubble" | "slash";
@@ -229,6 +231,11 @@ export function applyFormatBarLayout(
   let previousOrder = -1;
   for (let index = 0; index < children.length; index += 1) {
     const child = children[index];
+    if (child.hasAttribute("data-layout-control")) {
+      child.style.order = "10000";
+      child.style.display = "";
+      continue;
+    }
     const id = itemAt.get(child);
     if (!id) {
       // Separator: sit halfway between the surrounding reordered items so it
@@ -275,8 +282,7 @@ function installFormatBarDrag(container: HTMLElement): void {
     );
     draggedId = target?.dataset.toolId ?? null;
     if (!draggedId) return;
-    event.dataTransfer?.setData("text/plain", draggedId);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    setToolDragData(event.dataTransfer, { section: "toolbar", id: draggedId });
     target?.style.setProperty("opacity", "0.45");
   });
 
@@ -288,30 +294,66 @@ function installFormatBarDrag(container: HTMLElement): void {
   });
 
   container.addEventListener("dragover", (event) => {
-    if (!draggedId) return;
+    if (!hasToolDrag(event.dataTransfer)) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   });
 
   container.addEventListener("drop", (event) => {
-    if (!draggedId) return;
+    const payload = getToolDragData(event.dataTransfer);
+    if (!payload) return;
     event.preventDefault();
     const target = (event.target as HTMLElement).closest<HTMLElement>(
       "[data-tool-id]",
     );
     const targetId = target?.dataset.toolId;
-    if (!targetId || targetId === draggedId) return;
-    const layout = getEditorLayout();
-    const order = [...layout.toolbar.order];
-    const from = order.indexOf(draggedId);
-    const to = order.indexOf(targetId);
-    if (from < 0 || to < 0) return;
-    order.splice(from, 1);
-    order.splice(to, 0, draggedId);
-    window.dispatchEvent(
-      new CustomEvent("editor-layout-order", {
-        detail: { section: "toolbar", order },
-      }),
-    );
+    if (targetId === payload.id) return;
+    moveTool("toolbar", payload.id, targetId ?? null);
+  });
+}
+
+
+/** Persist the layout (settings-backed) and notify live surfaces. */
+export async function persistEditorLayout(layout: EditorLayout): Promise<void> {
+  setEditorLayoutStore(layout);
+  try {
+    const settings = await getSettings();
+    await updateSettings({ ...settings, editorLayout: layout });
+  } catch (error) {
+    console.error("Failed to save editor layout:", error);
+  }
+}
+
+/** Move a tool into `section`, optionally before another tool (null = end). */
+export function moveTool(
+  section: LayoutSection,
+  id: string,
+  beforeId: string | null,
+): void {
+  const layout = getEditorLayout();
+  const order = layout[section].order.filter((toolId) => toolId !== id);
+  const anchor = beforeId ? order.indexOf(beforeId) : -1;
+  if (anchor >= 0) order.splice(anchor, 0, id);
+  else order.push(id);
+  const hidden = layout[section].hidden.filter((hiddenId) => hiddenId !== id);
+  void persistEditorLayout({
+    ...layout,
+    [section]: { order, hidden },
+  });
+}
+
+/** Show/hide a tool in a section. */
+export function setToolHidden(
+  section: LayoutSection,
+  id: string,
+  hiddenState: boolean,
+): void {
+  const layout = getEditorLayout();
+  const hidden = new Set(layout[section].hidden);
+  if (hiddenState) hidden.add(id);
+  else hidden.delete(id);
+  void persistEditorLayout({
+    ...layout,
+    [section]: { ...layout[section], hidden: [...hidden] },
   });
 }
