@@ -82,6 +82,8 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     selectedNoteId,
     moveNote,
     moveFolder,
+    focusedFolder,
+    setFocusedFolder,
   } = useNotes();
   const [searchOpen, setSearchOpen] = useState(false);
   const [inputValue, setInputValue] = useState(searchQuery);
@@ -326,12 +328,13 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
   }, [clearSearch]);
 
   const handleNewFolder = useCallback(() => {
+    // Prefer the folder focused in the tree; otherwise follow the selected note.
     const lastSlash = selectedNoteId?.lastIndexOf("/") ?? -1;
-    setFolderDialogParent(
-      lastSlash > 0 ? selectedNoteId!.substring(0, lastSlash) : "",
-    );
+    const selectedParent =
+      lastSlash > 0 ? selectedNoteId!.substring(0, lastSlash) : "";
+    setFolderDialogParent(focusedFolder || selectedParent);
     setFolderDialogOpen(true);
-  }, [selectedNoteId]);
+  }, [focusedFolder, selectedNoteId]);
 
   const handleFolderDialogConfirm = useCallback(
     async (name: string) => {
@@ -375,8 +378,30 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       <RootDropTarget
         className={`flex items-center justify-between pl-4 pr-3 pb-2 border-b border-border shrink-0${isWindows ? " pt-2" : ""}`}
       >
-        <div className="flex items-center gap-1">
-          <div className="font-medium text-base">Notes</div>
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setFocusedFolder("")}
+            title={
+              focusedFolder
+                ? "All notes (click to leave this folder)"
+                : "All notes"
+            }
+            className="flex min-w-0 items-center gap-1 rounded px-0.5 text-left transition-colors hover:text-text"
+          >
+            <span className="font-medium text-base">Notes</span>
+            {focusedFolder && (
+              <>
+                <span className="text-text-muted/50">/</span>
+                <span
+                  className="max-w-32 truncate text-sm text-text-muted"
+                  title={focusedFolder}
+                >
+                  {focusedFolder}
+                </span>
+              </>
+            )}
+          </button>
           <div className="text-text-muted font-medium text-2xs min-w-4.75 h-4.75 flex items-center justify-center px-1 bg-bg-muted rounded-sm mt-0.5 pt-px">
             {notes.length}
           </div>

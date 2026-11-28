@@ -468,6 +468,8 @@ interface FolderItemProps {
   multiSelectedNoteIds: Set<string>;
   onNoteClick: (id: string, event: React.MouseEvent) => void;
   focusedItemKey: string | null;
+  focusedFolder: string | null;
+  onFolderFocus: (path: string) => void;
   foldersEnabled: boolean;
   folderOptions: MoveFolderOption[];
   onCreateNoteHere: (path: string) => void;
@@ -493,6 +495,8 @@ const FolderItemComponent = memo(function FolderItem({
   multiSelectedNoteIds,
   onNoteClick,
   focusedItemKey,
+  focusedFolder,
+  onFolderFocus,
   foldersEnabled,
   folderOptions,
   onCreateNoteHere,
@@ -512,9 +516,14 @@ const FolderItemComponent = memo(function FolderItem({
   const isEmpty = noteCount === 0 && folder.children.length === 0;
   const isFocused = focusedItemKey === `folder:${folder.path}`;
 
-  const handleClick = useCallback(() => {
-    onToggleCollapse(folder.path);
-  }, [onToggleCollapse, folder.path]);
+  const isFolderFocused = focusedFolder === folder.path;
+
+  // Clicking a folder focuses it (so new notes/folders land inside) and expands
+  // it; collapsing is done from the chevron so focusing never hides contents.
+  const handleRowClick = useCallback(() => {
+    onFolderFocus(folder.path);
+    if (isCollapsed) onToggleCollapse(folder.path);
+  }, [folder.path, isCollapsed, onFolderFocus, onToggleCollapse]);
 
   const {
     attributes,
@@ -545,20 +554,33 @@ const FolderItemComponent = memo(function FolderItem({
             className={`flex items-center gap-1.5 py-1.5 cursor-pointer rounded-md select-none transition-colors ${
               isOver
                 ? "bg-accent/10 ring-1 ring-accent"
-                : isFocused
-                  ? "bg-bg-muted/50 ring-1 ring-text-muted/30"
-                  : "hover:bg-bg-muted"
+                : isFolderFocused
+                  ? "bg-accent/10 ring-1 ring-accent/35"
+                  : isFocused
+                    ? "bg-bg-muted/50 ring-1 ring-text-muted/30"
+                    : "hover:bg-bg-muted"
             }`}
             style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: "8px" }}
-            onClick={handleClick}
+            onClick={handleRowClick}
             role="button"
             tabIndex={-1}
           >
-            {isCollapsed ? (
-              <ChevronRightIcon className="w-4 h-4 stroke-[1.6] text-text-muted/60 shrink-0" />
-            ) : (
-              <ChevronDownIcon className="w-4 h-4 stroke-[1.6] text-text-muted/60 shrink-0" />
-            )}
+            <button
+              type="button"
+              aria-label={isCollapsed ? "Expand folder" : "Collapse folder"}
+              tabIndex={-1}
+              className="-ml-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted/60 hover:bg-bg-muted hover:text-text"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleCollapse(folder.path);
+              }}
+            >
+              {isCollapsed ? (
+                <ChevronRightIcon className="w-4 h-4 stroke-[1.6]" />
+              ) : (
+                <ChevronDownIcon className="w-4 h-4 stroke-[1.6]" />
+              )}
+            </button>
             <span className="text-sm text-text-muted truncate">
               {folder.name}
             </span>
@@ -575,6 +597,8 @@ const FolderItemComponent = memo(function FolderItem({
                   onToggleCollapse={onToggleCollapse}
                   selectedNoteId={selectedNoteId}
                   focusedItemKey={focusedItemKey}
+                  focusedFolder={focusedFolder}
+                  onFolderFocus={onFolderFocus}
                   pinnedIds={pinnedIds}
                   multiSelectedNoteIds={multiSelectedNoteIds}
                   onNoteClick={onNoteClick}
@@ -728,6 +752,8 @@ export function FolderTreeView({
     deleteNote,
     moveNote,
     moveFolder,
+    focusedFolder,
+    setFocusedFolder,
   } = useNotes();
   const moveNoteToFolder = useMoveNoteToFolder();
   const foldersEnabled = settings?.foldersEnabled === true;
@@ -981,6 +1007,7 @@ export function FolderTreeView({
       setMultiSelectedNoteIds,
       setLastClickedNoteId,
       selectNote,
+      setFocusedFolder,
     ],
   );
 
@@ -1041,11 +1068,14 @@ export function FolderTreeView({
         setFocusedItemKey(itemKey(item));
         if (item.type === "note") {
           selectNote(item.id);
+        } else {
+          setFocusedFolder(item.path);
         }
       } else if (e.key === "Enter") {
         if (currentIndex < 0) return;
         const item = visibleItems[currentIndex];
         if (item.type === "folder") {
+          setFocusedFolder(item.path);
           handleToggleCollapse(item.path);
         } else {
           // Focus the editor
@@ -1135,6 +1165,8 @@ export function FolderTreeView({
             onToggleCollapse={handleToggleCollapse}
             selectedNoteId={selectedNoteId}
             focusedItemKey={focusedItemKey}
+            focusedFolder={focusedFolder}
+            onFolderFocus={setFocusedFolder}
             pinnedIds={pinnedIds}
             multiSelectedNoteIds={multiSelectedNoteIds}
             onNoteClick={handleNoteClick}

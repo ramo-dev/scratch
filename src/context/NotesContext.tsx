@@ -28,6 +28,8 @@ interface NotesDataContextValue {
   isSearching: boolean;
   hasExternalChanges: boolean;
   reloadVersion: number;
+  /** Explicitly focused folder for creation ("" = root, null = follow selection). */
+  focusedFolder: string | null;
 }
 
 // Actions context: stable references, rarely causes re-renders
@@ -52,6 +54,7 @@ interface NotesActionsContextValue {
   renameFolder: (oldPath: string, newName: string) => Promise<void>;
   moveNote: (id: string, targetFolder: string) => Promise<void>;
   moveFolder: (path: string, targetParent: string) => Promise<void>;
+  setFocusedFolder: (path: string | null) => void;
 }
 
 const NotesDataContext = createContext<NotesDataContextValue | null>(null);
@@ -87,6 +90,13 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const searchRequestIdRef = useRef(0);
   // Tracks the ID of a newly created note so Editor can focus its title.
   const pendingNewNoteIdRef = useRef<string | null>(null);
+  // Folder focused in the tree; new notes/folders are created inside it.
+  const [focusedFolder, setFocusedFolderState] = useState<string | null>(null);
+  const focusedFolderRef = useRef<string | null>(null);
+  const setFocusedFolder = useCallback((path: string | null) => {
+    focusedFolderRef.current = path;
+    setFocusedFolderState(path);
+  }, []);
 
   const refreshNotes = useCallback(async () => {
     if (!notesFolder) return;
@@ -127,6 +137,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           : id.includes("/")
             ? id.substring(0, id.lastIndexOf("/"))
             : "";
+      setFocusedFolder(parentFolder);
       if (parentFolder) {
         window.dispatchEvent(
           new CustomEvent("expand-folder", { detail: parentFolder }),
@@ -155,9 +166,13 @@ export function NotesProvider({ children }: { children: ReactNode }) {
 
   const createNote = useCallback(async () => {
     try {
-      // Create the new note in the same folder as the selected note.
-      let targetFolder: string | undefined;
-      if (selectedNoteIdRef.current) {
+      // Create the new note in the focused folder (falls back to the selected
+      // note's folder for older call sites that have no folder focus).
+      let targetFolder: string | undefined =
+        focusedFolderRef.current === null
+          ? undefined
+          : focusedFolderRef.current || undefined;
+      if (focusedFolderRef.current === null && selectedNoteIdRef.current) {
         const selectedId = selectedNoteIdRef.current;
         const metadataFolder = notesRef.current.find((note) => note.id === selectedId)?.folder;
         const folder =
@@ -357,6 +372,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   const createNoteInFolder = useCallback(
     async (folderPath: string) => {
       try {
+        setFocusedFolder(folderPath);
         const note = await notesService.createNote(folderPath);
         selectRequestIdRef.current += 1;
         pendingNewNoteIdRef.current = note.id;
@@ -375,7 +391,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [refreshNotes]
+    [refreshNotes, setFocusedFolder]
   );
 
   const createFolderAction = useCallback(
@@ -383,6 +399,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       try {
         const fullPath = parentPath ? `${parentPath}/${name}` : name;
         await notesService.createFolder(fullPath);
+        setFocusedFolder(fullPath);
         await refreshNotes();
       } catch (err) {
         setError(
@@ -390,13 +407,20 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [refreshNotes]
+    [refreshNotes, setFocusedFolder]
   );
 
   const deleteFolderAction = useCallback(
     async (path: string) => {
       try {
         await notesService.deleteFolder(path);
+        if (
+          focusedFolderRef.current !== null &&
+          (focusedFolderRef.current === path ||
+            focusedFolderRef.current.startsWith(path + "/"))
+        ) {
+          setFocusedFolder(null);
+        }
         // If the selected note was inside the deleted folder, clear selection
         setSelectedNoteId((prevId) => {
           if (prevId && prevId.startsWith(path + "/")) {
@@ -412,7 +436,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [refreshNotes]
+    [refreshNotes, setFocusedFolder]
   );
 
   const renameFolderAction = useCallback(
@@ -428,6 +452,17 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             : newName;
         const oldPrefix = oldPath + "/";
         const newPrefix = newPath + "/";
+        if (
+          focusedFolderRef.current !== null &&
+          (focusedFolderRef.current === oldPath ||
+            focusedFolderRef.current.startsWith(oldPrefix))
+        ) {
+          setFocusedFolder(
+            focusedFolderRef.current === oldPath
+              ? newPath
+              : newPrefix + focusedFolderRef.current.substring(oldPrefix.length),
+          );
+        }
 
         // Update selectedNoteId if it was inside the renamed folder
         setSelectedNoteId((prevId) => {
@@ -450,7 +485,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         );
       }
     },
-    [refreshNotes]
+    [refreshNotes, setFocusedFolder]
   );
 
   const moveNoteAction = useCallback(
@@ -709,6 +744,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       isSearching,
       hasExternalChanges,
       reloadVersion,
+      focusedFolder,
     }),
     [
       notes,
@@ -722,6 +758,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       isSearching,
       hasExternalChanges,
       reloadVersion,
+      focusedFolder,
     ]
   );
 
@@ -748,6 +785,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       renameFolder: renameFolderAction,
       moveNote: moveNoteAction,
       moveFolder: moveFolderAction,
+      setFocusedFolder,
     }),
     [
       selectNote,
@@ -770,6 +808,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       renameFolderAction,
       moveNoteAction,
       moveFolderAction,
+      setFocusedFolder,
     ]
   );
 

@@ -50,6 +50,7 @@ export CARGO_HOME=$PWD/.cargo-home
 - Font size controls + markdown round-trip: `node scripts/smoke-font-size.cjs`.
 - Heading anchors (hover/copy/internal scroll): `node scripts/smoke-heading-anchors.cjs`.
 - Table picker custom sizes: `node scripts/smoke-table-picker.cjs`.
+- Folder focus / creation targeting: `node scripts/smoke-folder-focus.cjs`.
 - Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
   `node scripts/smoke-formats.cjs`.
 
@@ -118,6 +119,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
   and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
   tables with a header row.
+- Folder focus: clicking a folder row focuses it (accent ring, breadcrumb `Notes / folder` in the
+  sidebar header) and expands it; the chevron collapses/expands without changing focus. New notes
+  and folders are created inside the focused folder; clicking the header/root breadcrumb focuses the
+  root again. The focus is tri-state (`null` = follow the selected note, `""` = root).
 - Heading anchors: hovering a heading fades in a subtle right-side `#` (smooth opacity/translate
   transition); clicking copies `[Heading](#slug)` and flips the glyph to a check. Internal `#slug`
   markdown links smooth-scroll to the matching heading and flash it. The ids/classes are DOM
