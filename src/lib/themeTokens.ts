@@ -32,7 +32,8 @@ export const THEME_TOKEN_FIELDS: Array<{ token: string; label: string }> = [
 const BRIDGE: Array<{ scratch: string; from: string[] }> = [
   { scratch: "--color-bg", from: ["--background"] },
   { scratch: "--color-text", from: ["--foreground"] },
-  { scratch: "--color-bg-secondary", from: ["--card", "--sidebar"] },
+  { scratch: "--color-bg-secondary", from: ["--card"] },
+  { scratch: "--color-sidebar", from: ["--card", "--sidebar"] },
   { scratch: "--color-text-muted", from: ["--muted-foreground"] },
   { scratch: "--color-bg-muted", from: ["--muted"] },
   { scratch: "--color-bg-emphasis", from: ["--accent"] },
@@ -143,13 +144,8 @@ export function tokensToCss(tokens: ThemeTokenSet): string {
       bridge["--radius-xl"] = `calc(${radius} + 4px)`;
       bridge["--radius-2xl"] = `calc(${radius} + 8px)`;
     }
-    // shadcn/tweakcn shadow tokens map 1:1 to Tailwind v4 shadow variables.
-    for (const shadow of [
-      "--shadow-2xs", "--shadow-xs", "--shadow-sm", "--shadow-md",
-      "--shadow-lg", "--shadow-xl", "--shadow-2xl", "--shadow",
-    ]) {
-      if (source[shadow]) bridge[shadow] = `var(${shadow})`;
-    }
+    // Shadow tokens are injected verbatim below; mapping one to itself would
+    // create an invalid self-referential custom property.
     for (const [name, value] of Object.entries(bridge)) {
       declarations.push(`${name}: ${value};`);
     }
@@ -162,6 +158,30 @@ export function tokensToCss(tokens: ThemeTokenSet): string {
   }
   if (Object.keys(tokens.dark).length > 0) {
     parts.push(`.dark {\n  ${renderMode(tokens.dark)}\n}`);
+  }
+
+  // Tailwind v4 compiles shadow utilities with literal values, so bridge the
+  // imported shadow tokens onto the utilities that are actually used.
+  const shadowClasses: Record<string, string> = {
+    "--shadow-2xs": ".shadow-2xs",
+    "--shadow-xs": ".shadow-xs",
+    "--shadow-sm": ".shadow-sm",
+    "--shadow": ".shadow",
+    "--shadow-md": ".shadow-md",
+    "--shadow-lg": ".shadow-lg",
+    "--shadow-xl": ".shadow-xl",
+    "--shadow-2xl": ".shadow-2xl",
+  };
+  const present = new Set([
+    ...Object.keys(tokens.light),
+    ...Object.keys(tokens.dark),
+  ]);
+  for (const [token, selector] of Object.entries(shadowClasses)) {
+    if (present.has(token)) {
+      // Later stylesheet wins at equal specificity and feeds Tailwind's own
+      // `box-shadow: var(--tw-shadow)` chain.
+      parts.push(`${selector}{--tw-shadow:var(${token});}`);
+    }
   }
   return parts.join("\n\n");
 }

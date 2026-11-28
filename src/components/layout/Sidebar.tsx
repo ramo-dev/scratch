@@ -377,7 +377,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragLabel(null)}
     >
-    <div className="relative w-full h-full bg-bg-secondary border-r border-border flex flex-col select-none">
+    <div className="relative w-full h-full bg-sidebar border-r border-border flex flex-col select-none">
       {/* Drag region */}
       {!isWindows && <div className="h-11 shrink-0" data-tauri-drag-region></div>}
       <RootDropTarget
@@ -516,7 +516,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       <div className="flex-1 overflow-y-auto">
         {/* Search - sticky at top */}
         {searchOpen && (
-          <div className="sticky top-0 z-10 px-2 pt-2 bg-bg-secondary">
+          <div className="sticky top-0 z-10 px-2 pt-2 bg-sidebar">
             <div className="relative">
               <Input
                 ref={searchInputRef}

@@ -491,14 +491,7 @@ export function ThemeTokensDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-          <Button size="sm" variant="outline" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
         <span className="text-xs text-text-muted">
           {counts
             ? `${themeTokens?.light ? Object.keys(themeTokens.light).length : 0} light · ${
@@ -525,7 +518,11 @@ export function ThemeTokensDialog({
           >
             Apply
           </Button>
+          <Button size="sm" variant="outline" onClick={onClose}>
+            Done
+          </Button>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -172,7 +172,7 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
         <IconButton
           onClick={onOpenSettings}
           title={`Settings (${mod}${isMac ? "" : "+"}, to toggle)`}
-          className="rounded-lg bg-bg-secondary border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8"
+          className="rounded-lg bg-sidebar border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8"
         >
           <SettingsIcon className="w-4.5 h-4.5 stroke-[1.5]" />
         </IconButton>

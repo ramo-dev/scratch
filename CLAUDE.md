@@ -107,10 +107,13 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
 - Theme tokens: Appearance → **Theme tokens** → **Import tokens…** accepts a shadcn/tweakcn block
   (`:root` + `.dark` custom properties); at-rules are ignored. Tokens persist as presets in
   `settings.themeTokens` / `themeTokenPresets`, are injected via `<style id="scratch-theme-tokens">`,
-  and bridge onto Scratch's `--color-*`, `--radius-*` and `--shadow-*` variables, so the whole token
-  block (colours, radius, elevation) is embedded. Applying tokens overrides custom colour overrides
-  immediately (no reset needed); the dialog has a persistent footer **Apply** button, a resizable
-  token textarea, and live Radius/Shadow fields in its Colours tab. Font tokens are a later step.
+  and bridge onto Scratch's `--color-*` (including a dedicated `--color-sidebar`), `--radius-*` and
+  `--shadow-*` variables, so the whole token block (colours, radius, elevation) is embedded. Applying
+  a preset clears conflicting custom colours first and renders immediately (no reset needed); after
+  that custom colours remain editable as an override layer. The dialog has a persistent footer
+  **Reset/Apply/Done** row inside the panel, a resizable token textarea, and live Radius/Shadow
+  fields in its Colours tab. The last applied mode/tokens/custom colours are cached in localStorage
+  and applied before React mounts (no first-paint theme flash). Font tokens are a later step.
   `src/lib/themeTokens.ts` owns parsing/serialising.
 - Note titles are derived from the first markdown heading/preview with inline HTML and markdown
   formatting stripped (`extract_title`/`strip_markdown` in `crates/scratch-core`), so underlined or

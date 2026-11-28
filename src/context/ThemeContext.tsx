@@ -14,6 +14,7 @@ import {
   type EditorLayout,
 } from "../lib/editorLayout";
 import { SIDEBAR_MIN_PX, SIDEBAR_MAX_PX } from "../lib/sidebar";
+import { cacheThemeBoot, readThemeBoot } from "../lib/themeBoot";
 import type {
   ThemeSettings,
   EditorFontSettings,
@@ -209,7 +210,9 @@ function isTextDirection(value: unknown): value is TextDirection {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<ThemeMode>("system");
+  const [theme, setThemeState] = useState<ThemeMode>(
+    () => readThemeBoot()?.mode ?? "system",
+  );
   const [editorFontSettings, setEditorFontSettings] = useState<
     Required<EditorFontSettings>
   >(defaultEditorFontSettings);
@@ -221,9 +224,15 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     DEFAULT_CUSTOM_WIDTH_PX
   );
   const [sidebarWidthPx, setSidebarWidthPxState] = useState<number | null>(null);
-  const [customColorsLight, setCustomColorsLightState] = useState<CustomColors>({});
-  const [customColorsDark, setCustomColorsDarkState] = useState<CustomColors>({});
-  const [themeTokens, setThemeTokensState] = useState<ThemeTokenSet | null>(null);
+  const [customColorsLight, setCustomColorsLightState] = useState<CustomColors>(
+    () => readThemeBoot()?.customLight ?? {},
+  );
+  const [customColorsDark, setCustomColorsDarkState] = useState<CustomColors>(
+    () => readThemeBoot()?.customDark ?? {},
+  );
+  const [themeTokens, setThemeTokensState] = useState<ThemeTokenSet | null>(
+    () => readThemeBoot()?.tokens ?? null,
+  );
   const [themeTokenPresets, setThemeTokenPresetsState] = useState<ThemeTokenPreset[]>([]);
   const [themeTokenPresetId, setThemeTokenPresetIdState] = useState<string | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -584,11 +593,16 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     element.textContent = css;
   }, [themeTokens]);
 
+  useEffect(() => {
+    cacheThemeBoot(theme, themeTokens, customColorsLight, customColorsDark);
+  }, [theme, themeTokens, customColorsLight, customColorsDark]);
+
   const persistThemeTokens = useCallback(
     async (
       nextTokens: ThemeTokenSet | null,
       nextPresetId: string | null,
       nextPresets?: ThemeTokenPreset[],
+      clearCustomColors = false,
     ) => {
       try {
         const settings = await getSettings();
@@ -597,6 +611,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
           themeTokens: nextTokens,
           themeTokenPresetId: nextPresetId,
           themeTokenPresets: nextPresets ?? themeTokenPresets,
+          ...(clearCustomColors
+            ? { customColorsLight: undefined, customColorsDark: undefined }
+            : {}),
         });
       } catch (error) {
         console.error("Failed to save theme tokens:", error);
@@ -609,7 +626,13 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     async (tokens: ThemeTokenSet | null, presetId: string | null = null) => {
       setThemeTokensState(tokens);
       setThemeTokenPresetIdState(presetId);
-      await persistThemeTokens(tokens, presetId);
+      if (tokens) {
+        // A preset is a full palette; drop explicit custom colours so it shows
+        // immediately. The user can still customise on top afterwards.
+        setCustomColorsLightState({});
+        setCustomColorsDarkState({});
+      }
+      await persistThemeTokens(tokens, presetId, undefined, Boolean(tokens));
     },
     [persistThemeTokens],
   );
@@ -622,7 +645,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       setThemeTokenPresetsState(nextPresets);
       setThemeTokensState(applied);
       setThemeTokenPresetIdState(preset.id);
-      await persistThemeTokens(applied, preset.id, nextPresets);
+      setCustomColorsLightState({});
+      setCustomColorsDarkState({});
+      await persistThemeTokens(applied, preset.id, nextPresets, true);
     },
     [persistThemeTokens, themeTokenPresets],
   );
@@ -682,33 +707,30 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     await applyThemeTokens(null, null);
   }, [applyThemeTokens]);
 
-  // Apply custom color CSS variable overrides whenever theme or colors change.
-  // While pasted theme tokens are active they own the bridged variables, so the
-  // preset is visible immediately instead of waiting for a custom-colour reset.
+  // Explicit custom colours are the top layer: they override tokens for the
+  // keys the user configured. Applying a preset clears them first so the preset
+  // is visible immediately (see applyThemeTokens).
   useEffect(() => {
     const root = document.documentElement;
-    if (themeTokens) {
-      const bridged = [
-        "bg", "bg-secondary", "bg-muted", "bg-emphasis",
-        "text", "text-muted", "border", "accent",
-      ];
-      for (const key of bridged) root.style.removeProperty(`--color-${key}`);
-      root.style.removeProperty("--color-selection");
-    }
     const activeColors = resolvedTheme === "dark" ? customColorsDark : customColorsLight;
     const defaults = defaultThemeColors[resolvedTheme];
     const keys: ThemeColorKey[] = [
       "bg", "bg-secondary", "bg-muted", "bg-emphasis",
       "text", "text-muted", "border", "accent", "selection",
     ];
-    if (themeTokens) return;
     for (const key of keys) {
       const custom = activeColors[key];
       if (custom) {
         root.style.setProperty(`--color-${key}`, custom);
+        // The "Sidebar" custom colour keeps its historical key (`bg-secondary`)
+        // but now drives the dedicated sidebar variable as well.
+        if (key === "bg-secondary") {
+          root.style.setProperty("--color-sidebar", custom);
+        }
       } else {
         // Leave the variable to App.css / pasted theme tokens.
         root.style.removeProperty(`--color-${key}`);
+        if (key === "bg-secondary") root.style.removeProperty("--color-sidebar");
       }
     }
 
@@ -725,7 +747,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         b: rgb[2],
       }).catch(() => {});
     }
-  }, [resolvedTheme, customColorsLight, customColorsDark, themeTokens]);
+  }, [resolvedTheme, customColorsLight, customColorsDark]);
 
   // Set a single custom color for a given mode
   const setEditorLayout = useCallback(async (layout: EditorLayout) => {
