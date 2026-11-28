@@ -294,6 +294,12 @@ function FlowSurface({
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           fitView
+          fitViewOptions={{ padding: 0.2 }}
+          onInit={(instance) => {
+            window.requestAnimationFrame(() =>
+              instance.fitView({ padding: 0.2 }),
+            );
+          }}
         >
           <Background />
           <Controls />
