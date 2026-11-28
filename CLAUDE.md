@@ -119,6 +119,11 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
   and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
   tables with a header row.
+- Toolbars: Appearance → **Toolbars & slash menu** reorders/hides the formatting toolbar, the
+  selection bubble menu and slash commands. Layouts persist in `settings.editorLayout` (opaque JSON
+  in the web backend, mirrored in the desktop settings struct); toolbar ordering uses CSS `order`
+  on matched DOM buttons so no per-item JSX registry is needed. `src/lib/editorLayout.ts` owns
+  defaults, normalisation and the live store.
 - Folder focus: clicking a folder row focuses it (accent ring, breadcrumb `Notes / folder` in the
   sidebar header) and expands it; the chevron collapses/expands without changing focus. New notes
   and folders are created inside the focused folder; clicking the header/root breadcrumb focuses the

@@ -9,6 +9,10 @@ import {
 import { invoke } from "../lib/bridge";
 import { capabilities } from "../lib/capabilities";
 import { getSettings, updateSettings } from "../services/notes";
+import {
+  setEditorLayoutStore,
+  type EditorLayout,
+} from "../lib/editorLayout";
 import { SIDEBAR_MIN_PX, SIDEBAR_MAX_PX } from "../lib/sidebar";
 import type {
   ThemeSettings,
@@ -139,6 +143,7 @@ interface ThemeContextType {
   renameThemeTokenPreset: (id: string, name: string) => Promise<void>;
   updateThemeToken: (mode: "light" | "dark", token: string, value: string) => void;
   clearThemeTokens: () => Promise<void>;
+  setEditorLayout: (layout: EditorLayout) => Promise<void>;
   setCustomColor: (mode: "light" | "dark", key: ThemeColorKey, value: string) => void;
   resetCustomColor: (mode: "light" | "dark", key: ThemeColorKey) => void;
   resetAllCustomColors: (mode: "light" | "dark") => void;
@@ -246,6 +251,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
           ...fontSettings,
         });
       }
+      setEditorLayoutStore(settings.editorLayout);
       if (isTextDirection(settings.textDirection)) {
         setTextDirectionState(settings.textDirection);
       }
@@ -705,6 +711,16 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   }, [resolvedTheme, customColorsLight, customColorsDark]);
 
   // Set a single custom color for a given mode
+  const setEditorLayout = useCallback(async (layout: EditorLayout) => {
+    setEditorLayoutStore(layout);
+    try {
+      const settings = await getSettings();
+      await updateSettings({ ...settings, editorLayout: layout });
+    } catch (error) {
+      console.error("Failed to save editor layout:", error);
+    }
+  }, []);
+
   const setCustomColor = useCallback(
     async (mode: "light" | "dark", key: ThemeColorKey, value: string) => {
       const setter = mode === "light" ? setCustomColorsLightState : setCustomColorsDarkState;
@@ -799,6 +815,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         setSidebarWidthLive,
         customColorsLight,
         customColorsDark,
+        setEditorLayout,
         setCustomColor,
         resetCustomColor,
         resetAllCustomColors,

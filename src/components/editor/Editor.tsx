@@ -46,6 +46,11 @@ import {
 } from "../../lib/markColors";
 import { isMermaidDiagram } from "../../lib/mermaid";
 import {
+  applyFormatBarLayout,
+  sectionOrder,
+  useEditorLayout,
+} from "../../lib/editorLayout";
+import {
   Extension,
   InputRule,
   getMarkRange,
@@ -801,6 +806,12 @@ function FormatBar({
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
   const [calloutMenuOpen, setCalloutMenuOpen] = useState(false);
+  const editorLayout = useEditorLayout();
+  const formatBarRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    applyFormatBarLayout(formatBarRef.current, editorLayout);
+  }, [editorLayout, editor]);
 
   if (!editor) return null;
 
@@ -817,7 +828,11 @@ function FormatBar({
   ];
 
   return (
-    <div className="flex items-center gap-1 px-3 pb-2 border-b border-border overflow-x-auto scrollbar-none">
+    <div
+      ref={formatBarRef}
+      data-format-bar-items
+      className="flex items-center gap-1 px-3 pb-2 border-b border-border overflow-x-auto scrollbar-none"
+    >
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBold().run()}
         isActive={editor.isActive("bold")}
@@ -1230,6 +1245,7 @@ export function Editor({
 }: EditorProps) {
   // Always call the hook (rules of hooks), but it returns null outside NotesProvider
   const notesCtx = useOptionalNotes();
+  const bubbleLayout = useEditorLayout();
 
   const currentNote = previewMode
     ? previewMode.content !== null
@@ -3837,87 +3853,61 @@ export function Editor({
                     }
                     className="flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-lg"
                   >
-                    <button
-                      type="button"
-                      aria-label="Bold"
-                      className={cn(
+                    {sectionOrder(bubbleLayout, "bubble").map((id) => {
+                      const buttonClass = cn(
                         "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
-                        editor.isActive("bold") && "text-accent",
-                      )}
-                      onClick={() => editor.chain().focus().toggleBold().run()}
-                    >
-                      <BoldIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Italic"
-                      className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
-                        editor.isActive("italic") && "text-accent",
-                      )}
-                      onClick={() => editor.chain().focus().toggleItalic().run()}
-                    >
-                      <ItalicIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Underline"
-                      className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
-                        editor.isActive("underline") && "text-accent",
-                      )}
-                      onClick={() => editor.chain().focus().toggleUnderline().run()}
-                    >
-                      <UnderlineIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
-                    <div className="mx-0.5 h-4 w-px bg-border" />
-                    <button
-                      type="button"
-                      aria-label="Highlight colour"
-                      className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
-                        editor.isActive("highlight") && "text-accent",
-                      )}
-                      onClick={() => {
-                        const coords = editor.view.coordsAtPos(
-                          editor.state.selection.from,
-                        );
-                        openHighlightPopoverRef.current?.({
-                          x: coords.left,
-                          y: coords.bottom,
-                        });
-                      }}
-                    >
-                      <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Comment on selection"
-                      className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text transition-colors hover:bg-bg-muted"
-                      onClick={() => openCommentFromSelectionRef.current?.()}
-                    >
-                      <CommentIcon className="w-3.5 h-3.5 stroke-[1.8]" />
-                      Comment
-                    </button>
-                    <div className="mx-0.5 h-4 w-px bg-border" />
-                    <button
-                      type="button"
-                      aria-label="Decrease font size"
-                      title="Decrease font size"
-                      className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted"
-                      onClick={() => adjustFontSizeRef.current?.(-1)}
-                    >
-                      <FontDecreaseIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Increase font size"
-                      title="Increase font size"
-                      className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted"
-                      onClick={() => adjustFontSizeRef.current?.(1)}
-                    >
-                      <FontIncreaseIcon className="w-4 h-4 stroke-[1.7]" />
-                    </button>
+                      );
+                      switch (id) {
+                        case "bold":
+                          return (
+                            <button key="bold" type="button" aria-label="Bold" className={cn(buttonClass, editor.isActive("bold") && "text-accent")} onClick={() => editor.chain().focus().toggleBold().run()}>
+                              <BoldIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "italic":
+                          return (
+                            <button key="italic" type="button" aria-label="Italic" className={cn(buttonClass, editor.isActive("italic") && "text-accent")} onClick={() => editor.chain().focus().toggleItalic().run()}>
+                              <ItalicIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "underline":
+                          return (
+                            <button key="underline" type="button" aria-label="Underline" className={cn(buttonClass, editor.isActive("underline") && "text-accent")} onClick={() => editor.chain().focus().toggleUnderline().run()}>
+                              <UnderlineIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "highlight":
+                          return (
+                            <button key="highlight" type="button" aria-label="Highlight colour" className={cn(buttonClass, editor.isActive("highlight") && "text-accent")} onClick={() => {
+                              const coords = editor.view.coordsAtPos(editor.state.selection.from);
+                              openHighlightPopoverRef.current?.({ x: coords.left, y: coords.bottom });
+                            }}>
+                              <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "comment":
+                          return (
+                            <button key="comment" type="button" aria-label="Comment on selection" className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text transition-colors hover:bg-bg-muted" onClick={() => openCommentFromSelectionRef.current?.()}>
+                              <CommentIcon className="w-3.5 h-3.5 stroke-[1.8]" />
+                              Comment
+                            </button>
+                          );
+                        case "font-decrease":
+                          return (
+                            <button key="font-decrease" type="button" aria-label="Decrease font size" title="Decrease font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(-1)}>
+                              <FontDecreaseIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "font-increase":
+                          return (
+                            <button key="font-increase" type="button" aria-label="Increase font size" title="Increase font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(1)}>
+                              <FontIncreaseIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        default:
+                          return null;
+                      }
+                    })}
                   </BubbleMenu>
                 )}
               </div>

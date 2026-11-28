@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useTheme, defaultThemeColors } from "../../context/ThemeContext";
 import { Button, CodeCopyButton, IconButton, Input, Select } from "../ui";
 import { ColorPicker } from "../ui/ColorPicker";
 import { ThemeTokensCard } from "./ThemeTokensDialog";
+import { EditorLayoutDialog } from "./EditorLayoutDialog";
 import type {
   FontFamily,
   TextDirection,
@@ -79,6 +81,8 @@ export function AppearanceSettingsSection() {
     resetCustomColor,
     resetAllCustomColors,
   } = useTheme();
+  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+
 
   // Validated numeric change handler
   const handleNumericChange = (
@@ -183,6 +187,30 @@ export function AppearanceSettingsSection() {
       {/* Theme tokens (shadcn/tweakcn paste) */}
       <section className="pb-2">
         <ThemeTokensCard />
+
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-bg-secondary px-4 py-3">
+          <div>
+            <div className="text-sm font-medium text-text">
+              Toolbars &amp; slash menu
+            </div>
+            <div className="text-xs text-text-muted">
+              Reorder or hide formatting buttons, the selection toolbar and
+              slash commands.
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setLayoutDialogOpen(true)}
+          >
+            Customize
+          </Button>
+        </div>
+
+        <EditorLayoutDialog
+          open={layoutDialogOpen}
+          onOpenChange={setLayoutDialogOpen}
+        />
       </section>
 
       {/* Typography Section */}

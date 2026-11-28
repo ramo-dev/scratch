@@ -82,6 +82,8 @@ export interface Settings {
   themeTokenPresetId?: string | null;
   /** Saved theme-token presets. */
   themeTokenPresets?: ThemeTokenPreset[];
+  /** Custom order/visibility for the toolbar, selection toolbar and slash menu. */
+  editorLayout?: unknown;
 }
 
 export interface FolderNode {

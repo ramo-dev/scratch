@@ -124,6 +124,9 @@ pub struct Settings {
     pub theme_token_preset_id: Option<String>,
     #[serde(default)]
     pub theme_token_presets: Option<Vec<serde_json::Value>>,
+    /// Toolbar/slash-menu layout (web + desktop UI). Opaque JSON on purpose.
+    #[serde(default)]
+    pub editor_layout: Option<serde_json::Value>,
 }
 
 /// Default settings, matching `Settings::default()` in the desktop app.

@@ -27,8 +27,10 @@ import {
   WorkflowIcon,
 } from "../icons";
 import { SlashCommandList, type SlashCommandListRef } from "./SlashCommandList";
+import { getEditorLayout, sectionOrder } from "../../lib/editorLayout";
 
 export interface SlashCommandItem {
+  id: string;
   title: string;
   description: string;
   icon: ReactNode;
@@ -38,6 +40,7 @@ export interface SlashCommandItem {
 
 const SLASH_COMMANDS: SlashCommandItem[] = [
   {
+    id: "text",
     title: "Text",
     description: "Plain body text",
     icon: <PilcrowIcon />,
@@ -47,6 +50,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "h1",
     title: "Heading 1",
     description: "Large section heading",
     icon: <Heading1Icon />,
@@ -56,6 +60,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "h2",
     title: "Heading 2",
     description: "Medium section heading",
     icon: <Heading2Icon />,
@@ -65,6 +70,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "h3",
     title: "Heading 3",
     description: "Small section heading",
     icon: <Heading3Icon />,
@@ -74,6 +80,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "h4",
     title: "Heading 4",
     description: "Smallest section heading",
     icon: <Heading4Icon />,
@@ -83,6 +90,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "bullet-list",
     title: "Bullet List",
     description: "Unordered list",
     icon: <ListIcon />,
@@ -92,6 +100,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "numbered-list",
     title: "Numbered List",
     description: "Ordered list",
     icon: <ListOrderedIcon />,
@@ -101,6 +110,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "task-list",
     title: "Task List",
     description: "List with checkboxes",
     icon: <CheckSquareIcon />,
@@ -110,6 +120,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "comment",
     title: "Comment",
     description: "Comment on this block",
     icon: <CommentIcon />,
@@ -119,6 +130,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "callout-note",
     title: "Note",
     description: "Informational callout",
     icon: <CalloutIcon />,
@@ -128,6 +140,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "callout-tip",
     title: "Tip",
     description: "Helpful tip callout",
     icon: <CalloutIcon />,
@@ -137,6 +150,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "callout-warning",
     title: "Warning",
     description: "Warning callout",
     icon: <CalloutIcon />,
@@ -146,6 +160,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "callout-danger",
     title: "Danger",
     description: "Critical warning callout",
     icon: <CalloutIcon />,
@@ -155,6 +170,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "blockquote",
     title: "Blockquote",
     description: "Block quotation",
     icon: <QuoteIcon />,
@@ -164,6 +180,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "code-block",
     title: "Code Block",
     description: "Fenced code block",
     icon: <CodeIcon />,
@@ -173,6 +190,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "mermaid",
     title: "Mermaid Diagram",
     description: "Mermaid diagram block",
     icon: <WorkflowIcon />,
@@ -182,6 +200,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "block-math",
     title: "Block Math",
     description: "Display math block",
     icon: <BlockMathIcon />,
@@ -192,6 +211,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "horizontal-rule",
     title: "Horizontal Rule",
     description: "Visual divider",
     icon: <SeparatorIcon />,
@@ -201,6 +221,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "image",
     title: "Image",
     description: "Insert from file",
     icon: <ImageIcon />,
@@ -211,6 +232,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "embed",
     title: "Embed",
     description: "Embed a YouTube or Vimeo video",
     icon: <EmbedIcon />,
@@ -221,6 +243,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "table",
     title: "Table",
     description: "Insert a 3×3 table",
     icon: <TableIcon />,
@@ -234,6 +257,7 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     },
   },
   {
+    id: "wikilink",
     title: "Wikilink",
     description: "Link to another note",
     icon: <BracketsIcon />,
@@ -269,12 +293,16 @@ export const SlashCommand = Extension.create({
 
         items: ({ query }) => {
           const q = query.toLowerCase();
+          const layout = getEditorLayout();
+          const order = sectionOrder(layout, "slash");
+          const hidden = new Set(layout.slash.hidden);
           return SLASH_COMMANDS.filter(
             (item) =>
-              item.title.toLowerCase().includes(q) ||
-              item.description.toLowerCase().includes(q) ||
-              item.aliases.some((alias) => alias.includes(q)),
-          );
+              !hidden.has(item.id) &&
+              (item.title.toLowerCase().includes(q) ||
+                item.description.toLowerCase().includes(q) ||
+                item.aliases.some((alias) => alias.includes(q))),
+          ).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
         },
 
         command: ({ editor, range, props: item }) => {
