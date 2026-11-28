@@ -29,6 +29,15 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  check(/```flow/.test(md),"flow fence missing");
  await p.waitForTimeout(2000);
  check(await p.locator(".react-flow").count()>=1,"inline React Flow did not load");
+ const flowZoom=await p.evaluate(()=>{
+   const transform=document.querySelector(".react-flow__viewport")?.style.transform ?? "";
+   const match=transform.match(/scale\(([\d.]+)\)/);
+   return match ? Number(match[1]) : null;
+ });
+ check(flowZoom!==null && flowZoom<=1.01,"diagram opens too zoomed: "+flowZoom);
+ check(await p.getByLabel("Node shape").count()===1,"shape control missing");
+ check(await p.getByLabel("Connection type").count()===1,"connection control missing");
+ await p.getByLabel("Node shape").selectOption("ellipse");
  const flowStarter=JSON.parse(md.split("```flow")[1].split("```")[0]).nodes.length;
  await p.getByRole("button",{name:"Add node"}).click();
  let flowJson=null;
@@ -39,6 +48,15 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
    if (flowJson.nodes.length===flowStarter+1) break;
  }
  check(flowJson?.nodes.length===flowStarter+1,"flow inline autosave failed: "+flowJson?.nodes.length);
+ check(flowJson.nodes.at(-1)?.data?.shape==="ellipse","new node shape not saved");
+ // change the connection style for all existing edges (no edge selection needed)
+ await p.getByLabel("Connection type").selectOption("straight");
+ for (let attempt=0; attempt<10; attempt++) {
+   await p.waitForTimeout(400);
+   flowJson=JSON.parse((await api("read_note",{id:note.id})).content.split("```flow")[1].split("```")[0]);
+   if (flowJson?.edges?.[0]?.type==="straight") break;
+ }
+ check(flowJson?.edges?.[0]?.type==="straight","edge style not saved: "+flowJson?.edges?.[0]?.type);
  // reload persistence
  await p.reload({waitUntil:"networkidle"}); await p.waitForTimeout(1500);
  await p.getByText("Drawings",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(1000);

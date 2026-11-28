@@ -148,7 +148,11 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   individual canvas. Every drawing/diagram block has a **Remove** control (top-right of the
   live canvas) that deletes the whole fence from the note; shared canvas reference cards have the
   same remove action. Deletions are confirmed with the app’s `AlertDialog` (never
-  `window.confirm`). Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
+  `window.confirm`). Flow diagrams offer node shapes (Rounded, Rectangle, Ellipse, Decision) and
+  connection styles (Smooth, Straight, Step, Curve); choosing a style restyles selected edges, or
+  all edges when nothing is selected, and becomes the default for new connections. Diagrams open
+  with `fitView` capped at 1× so a small starter graph never fills the viewport at 150% zoom. Both
+  libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
   are self-hosted under `public/excalidraw-assets/` (no CDN or account dependency).
 - Canvas theming: Excalidraw's primary/selected/brand colours map to `--color-accent` (so theme
   tokens/custom accent retheme its toolbar instead of the upstream violet), its canvas background

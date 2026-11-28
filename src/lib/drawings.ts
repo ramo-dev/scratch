@@ -84,12 +84,13 @@ interface FlowNode {
   position?: { x?: number; y?: number };
   width?: number;
   height?: number;
-  data?: { label?: string };
+  data?: { label?: string; shape?: string };
 }
 
 interface FlowEdge {
   source: string;
   target: string;
+  type?: string;
 }
 
 /** Lightweight static SVG preview for React Flow JSON (no React instance per block). */
@@ -102,6 +103,7 @@ export function flowPreviewSvg(data: Record<string, unknown>): string | null {
   const boxes = nodes.map((node, index) => ({
     id: node.id,
     label: String(node.data?.label ?? index + 1),
+    shape: String(node.data?.shape ?? "rounded"),
     x: Number(node.position?.x ?? index * 210),
     y: Number(node.position?.y ?? 0),
     w: Number(node.width ?? width),
@@ -122,14 +124,33 @@ export function flowPreviewSvg(data: Record<string, unknown>): string | null {
       const x2 = to.x;
       const y2 = to.y + to.h / 2;
       const mid = (x1 + x2) / 2;
-      return `<path d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>`;
+      let d: string;
+      if (edge.type === "straight") {
+        d = `M ${x1} ${y1} L ${x2} ${y2}`;
+      } else if (edge.type === "step") {
+        d = `M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`;
+      } else {
+        d = `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+      }
+      return `<path d="${d}" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>`;
     })
     .join("");
   const nodeSvg = boxes
-    .map(
-      (box) =>
-        `<g><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="6" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/><text x="${box.x + box.w / 2}" y="${box.y + box.h / 2 + 5}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#0f172a">${escapeXml(box.label)}</text></g>`,
-    )
+    .map((box) => {
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      const fill = `fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"`;
+      let shapeEl: string;
+      if (box.shape === "ellipse") {
+        shapeEl = `<ellipse cx="${cx}" cy="${cy}" rx="${box.w / 2}" ry="${box.h / 2}" ${fill}/>`;
+      } else if (box.shape === "diamond") {
+        shapeEl = `<polygon points="${cx},${box.y} ${box.x + box.w},${cy} ${cx},${box.y + box.h} ${box.x},${cy}" ${fill}/>`;
+      } else {
+        const rx = box.shape === "rectangle" ? 0 : 6;
+        shapeEl = `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${rx}" ${fill}/>`;
+      }
+      return `<g>${shapeEl}<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#0f172a">${escapeXml(box.label)}</text></g>`;
+    })
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" width="${maxX - minX}" height="${maxY - minY}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/></marker></defs>${edgeSvg}${nodeSvg}</svg>`;
 }
