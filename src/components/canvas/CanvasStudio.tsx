@@ -8,7 +8,18 @@ import {
   TrashIcon,
   WorkflowIcon,
 } from "../icons";
-import { Button, Input } from "../ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  Input,
+} from "../ui";
 const CanvasSurface = lazy(() =>
   import("../editor/CanvasSurface").then((module) => ({
     default: module.CanvasSurface,
@@ -28,6 +39,7 @@ export function CanvasStudio() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">(
     "idle",
   );
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   useEffect(() => {
     setTitle(activeCanvas?.title ?? "");
@@ -121,18 +133,41 @@ export function CanvasStudio() {
             size="sm"
             variant="ghost"
             aria-label="Delete canvas"
-            onClick={() => {
-              if (!window.confirm(`Delete “${activeCanvas.title}”?`)) return;
-              void deleteCanvas(activeCanvas.id).then(() => {
-                toast.success("Canvas deleted");
-                closeCanvas();
-              });
-            }}
+            onClick={() => setDeleteDialogOpen(true)}
           >
             <TrashIcon className="h-4 w-4 stroke-[1.6]" />
           </Button>
         </div>
       </header>
+
+      <AlertDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{activeCanvas.title}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The canvas and its preview will be permanently deleted. Notes that
+              reference it will show a missing canvas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                void deleteCanvas(activeCanvas.id).then(() => {
+                  toast.success("Canvas deleted");
+                  closeCanvas();
+                });
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="min-h-0 flex-1">
         <Suspense

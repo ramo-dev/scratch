@@ -11,7 +11,17 @@ import type { ReactNodeViewProps } from "@tiptap/react";
 import { SUPPORTED_LANGUAGES } from "./lowlight";
 import { MermaidRenderer } from "./MermaidRenderer";
 import { ChevronDownIcon, PencilIcon, EyeIcon, TrashIcon } from "../icons";
-import { CodeCopyButton } from "../ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  CodeCopyButton,
+} from "../ui";
 import type { DrawingLanguage } from "../../lib/drawings";
 
 const CanvasSurface = lazy(() =>
@@ -39,6 +49,7 @@ export function CodeBlockView({
   const codeContent = node.textContent;
   const saveTimerRef = useRef<number | null>(null);
   const deletedRef = useRef(false);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
 
   /** Debounced write-back of the live scene into this code block. */
   const handleCanvasChange = useCallback(
@@ -187,17 +198,7 @@ export function CodeBlockView({
                   ? "Remove drawing from note"
                   : "Remove diagram from note"
               }
-              onClick={() => {
-                if (
-                  window.confirm(
-                    language === "excalidraw"
-                      ? "Remove this drawing from the note?"
-                      : "Remove this diagram from the note?",
-                  )
-                ) {
-                  removeCanvasBlock();
-                }
-              }}
+              onClick={() => setRemoveDialogOpen(true)}
               className="pointer-events-auto flex h-7 items-center gap-1 rounded-md border border-border bg-bg-secondary/95 px-2 text-2xs font-medium text-text-muted shadow-sm backdrop-blur transition-colors hover:border-danger/40 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <TrashIcon className="h-3.5 w-3.5 stroke-[1.7]" />
@@ -239,6 +240,29 @@ export function CodeBlockView({
             <NodeViewContent as="code" />
           </pre>
         </div>
+        <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Remove {language === "excalidraw" ? "drawing" : "diagram"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                The whole {language === "excalidraw" ? "drawing" : "diagram"}{" "}
+                block will be deleted from this note. You can still undo with
+                the editor’s undo shortcut.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-red-600 text-white hover:bg-red-700"
+                onClick={removeCanvasBlock}
+              >
+                Remove
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </NodeViewWrapper>
     );
   }

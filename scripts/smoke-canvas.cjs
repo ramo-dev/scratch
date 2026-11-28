@@ -8,7 +8,6 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   const note=await api("create_note",{targetFolder:null}); await api("save_note",{id:note.id,content:"# Canvas host\n\ntext\n"});
   const b=await launchChromium();
   const p=await b.newPage({viewport:{width:1500,height:950}});
-  p.on("dialog", (dialog) => void dialog.accept());
   const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
   await p.goto(BASE,{waitUntil:"networkidle"}); await p.waitForTimeout(1500);
   // sidebar toggle exists, canvases mode
@@ -18,7 +17,11 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   check(await p.getByText("No canvases yet",{exact:false}).count()>=1,"empty canvas state missing");
   // create drawing from sidebar +
   await p.getByLabel("New Canvas").click(); await p.waitForTimeout(300);
-  await p.getByRole("menuitem",{name:/New Drawing/}).click(); await p.waitForTimeout(2500);
+  await p.getByRole("menuitem",{name:/New Drawing/}).click();
+  for (let attempt=0; attempt<12; attempt++) {
+    await p.waitForTimeout(500);
+    if ((await p.locator(".excalidraw").count())>0) break;
+  }
   check(await p.locator(".excalidraw").count()>=1,"drawing studio did not open for new canvas");
   check(!/Save drawing/.test(await p.locator("body").innerText()),"drawing save dialog still present");
   const list1=await api("list_canvases");
@@ -27,7 +30,11 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   check(await p.getByLabel("Canvas title").count()>=1,"canvas studio missing");
   // create diagram
   await p.getByLabel("New Canvas").click(); await p.waitForTimeout(300);
-  await p.getByRole("menuitem",{name:/New Diagram/}).click(); await p.waitForTimeout(2500);
+  await p.getByRole("menuitem",{name:/New Diagram/}).click();
+  for (let attempt=0; attempt<12; attempt++) {
+    await p.waitForTimeout(500);
+    if ((await p.locator(".react-flow").count())>0) break;
+  }
   check(await p.locator(".react-flow").count()>=1,"flow studio did not open");
   await p.getByRole("button",{name:"Add node"}).click();
   let list2=await api("list_canvases");
@@ -74,7 +81,8 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   // remove the shared reference without undo
   await p.getByRole("tab",{name:"Notes"}).click(); await p.waitForTimeout(500);
   await p.getByText("Canvas host",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(700);
-  await p.getByLabel("Remove canvas reference").click(); await p.waitForTimeout(800);
+  await p.getByLabel("Remove canvas reference").click(); await p.waitForTimeout(400);
+  await p.getByRole("alertdialog").getByRole("button",{name:"Remove"}).click(); await p.waitForTimeout(800);
   md=(await api("read_note",{id:note.id})).content;
   check(!/:::canvas/.test(md),"canvas reference remove did not update markdown");
   await b.close(); await api("delete_note",{id:note.id}).catch(()=>{});

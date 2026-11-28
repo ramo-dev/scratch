@@ -6,12 +6,23 @@ import * as canvasService from "../../services/canvases";
 import { excalidrawPreviewUri } from "../../lib/drawings";
 import { SwatchIcon, TrashIcon, WorkflowIcon } from "../icons";
 import type { CanvasDocument } from "../../types/note";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui";
 
 export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
   const { openCanvas } = useCanvases();
   const id = String(node.attrs.id ?? "");
   const [canvas, setCanvas] = useState<CanvasDocument | null>(null);
   const [missing, setMissing] = useState(false);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,23 +95,40 @@ export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
           aria-label="Remove canvas reference"
           title="Remove canvas reference from note"
           className="rounded-md border border-border p-1.5 text-text-muted transition-colors hover:border-danger/40 hover:text-danger"
-          onClick={() => {
-            if (!window.confirm("Remove this canvas reference from the note?")) {
-              return;
-            }
-            const pos = getPos();
-            if (typeof pos !== "number") return;
-            const current = editor.state.doc.nodeAt(pos);
-            if (!current) return;
-            editor.view.dispatch(
-              editor.state.tr.delete(pos, pos + current.nodeSize),
-            );
-            editor.chain().focus().run();
-          }}
+          onClick={() => setRemoveDialogOpen(true)}
         >
           <TrashIcon className="h-3.5 w-3.5 stroke-[1.7]" />
         </button>
       </div>
+      <AlertDialog open={removeDialogOpen} onOpenChange={setRemoveDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove canvas reference?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the shared reference from the note. The canvas itself
+              stays in the canvas library.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={() => {
+                const pos = getPos();
+                if (typeof pos !== "number") return;
+                const current = editor.state.doc.nodeAt(pos);
+                if (!current) return;
+                editor.view.dispatch(
+                  editor.state.tr.delete(pos, pos + current.nodeSize),
+                );
+                editor.chain().focus().run();
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </NodeViewWrapper>
   );
 }
