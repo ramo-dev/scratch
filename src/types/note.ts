@@ -97,6 +97,16 @@ export interface FolderNode {
 
 export type CanvasKind = "excalidraw" | "flow";
 
+/** Save/rename result — intentionally excludes scene and preview. */
+export interface CanvasWriteResult {
+  id: string;
+  title: string;
+  kind: CanvasKind;
+  folder: string;
+  created: number;
+  modified: number;
+}
+
 export interface CanvasMetadata {
   id: string;
   title: string;

@@ -1,5 +1,10 @@
 import { invoke } from "../lib/bridge";
-import type { CanvasDocument, CanvasKind, CanvasMetadata } from "../types/note";
+import type {
+  CanvasDocument,
+  CanvasKind,
+  CanvasMetadata,
+  CanvasWriteResult,
+} from "../types/note";
 
 export async function listCanvases(): Promise<CanvasMetadata[]> {
   return invoke("list_canvases");
@@ -7,6 +12,11 @@ export async function listCanvases(): Promise<CanvasMetadata[]> {
 
 export async function readCanvas(id: string): Promise<CanvasDocument> {
   return invoke("read_canvas", { id });
+}
+
+/** Lightweight lookup for previews/embeds: metadata only, never the scene. */
+export async function readCanvasMetadata(id: string): Promise<CanvasMetadata> {
+  return invoke("read_canvas_metadata", { id });
 }
 
 export async function createCanvas(input: {
@@ -24,7 +34,7 @@ export async function saveCanvas(input: {
   preview?: string | null;
   title?: string;
   folder?: string;
-}): Promise<CanvasDocument> {
+}): Promise<CanvasWriteResult> {
   return invoke("save_canvas", input);
 }
 

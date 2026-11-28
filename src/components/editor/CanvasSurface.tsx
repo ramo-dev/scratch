@@ -51,11 +51,11 @@ export interface CanvasSurfaceProps {
   /** Called after a short idle period with the new scene JSON and an SVG preview. */
   onChange: (json: string, preview?: string) => void;
   className?: string;
-  /** Generate an SVG preview for the canvas library; not needed for inline notes. */
-  withPreview?: boolean;
+  /** Generate the canvas-library thumbnail only when leaving the surface. */
+  previewOnUnmount?: boolean;
 }
 
-const CHANGE_DEBOUNCE_MS = 700;
+const CHANGE_DEBOUNCE_MS = 1000;
 
 function cssVar(name: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -69,10 +69,10 @@ function ExcalidrawSurface({
   initialJson,
   onChange,
   className,
-  withPreview = false,
+  previewOnUnmount = false,
 }: Pick<
   CanvasSurfaceProps,
-  "initialJson" | "onChange" | "className" | "withPreview"
+  "initialJson" | "onChange" | "className" | "previewOnUnmount"
 >) {
   const { resolvedTheme } = useTheme();
   const parsed = useMemo(() => parseDrawingJson(initialJson), [initialJson]);
@@ -97,8 +97,16 @@ function ExcalidrawSurface({
   const timerRef = useRef<number | null>(null);
   const excalidrawRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const isDark = resolvedTheme === "dark";
+  const onChangeRef = useRef(onChange);
+  const previewOnUnmountRef = useRef(previewOnUnmount);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    previewOnUnmountRef.current = previewOnUnmount;
+  }, [previewOnUnmount]);
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (includePreview = false) => {
     const { elements, appState, files } = stateRef.current;
     try {
       const json = JSON.parse(
@@ -110,7 +118,7 @@ function ExcalidrawSurface({
         ),
       ) as Record<string, unknown>;
       let preview: string | undefined;
-      if (withPreview) {
+      if (includePreview) {
         try {
           const svg = await exportToSvg({
             elements: elements as never,
@@ -126,25 +134,33 @@ function ExcalidrawSurface({
           console.error("Could not export drawing preview:", error);
         }
       }
-      onChange(JSON.stringify(json, null, 2), preview);
+      onChangeRef.current(JSON.stringify(json, null, 2), preview);
     } catch (error) {
       console.error("Could not serialize drawing:", error);
     }
-  }, [isDark, onChange, withPreview]);
+  }, [isDark]);
+
+  const flushRef = useRef(flush);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   const schedule = useCallback(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => void flush(), CHANGE_DEBOUNCE_MS);
-  }, [flush]);
+    timerRef.current = window.setTimeout(
+      () => void flushRef.current(false),
+      CHANGE_DEBOUNCE_MS,
+    );
+  }, []);
 
+  // Final save on leave: scenes always flush; the expensive SVG preview is
+  // only exported here for the canvas library, never during typing/drawing.
   useEffect(
     () => () => {
-      if (timerRef.current) {
-        window.clearTimeout(timerRef.current);
-        void flush();
-      }
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      void flushRef.current(previewOnUnmountRef.current);
     },
-    [flush],
+    [],
   );
 
   useEffect(() => {
@@ -255,6 +271,7 @@ function ScratchNode({ id, data }: NodeProps) {
         {editing ? (
           <input
             autoFocus
+            aria-label="Node label"
             defaultValue={label}
             className="w-32 bg-transparent text-center text-sm outline-none"
             onBlur={(event) => {
@@ -283,10 +300,10 @@ function FlowSurface({
   initialJson,
   onChange,
   className,
-  withPreview = false,
+  previewOnUnmount = false,
 }: Pick<
   CanvasSurfaceProps,
-  "initialJson" | "onChange" | "className" | "withPreview"
+  "initialJson" | "onChange" | "className" | "previewOnUnmount"
 >) {
   const parsed = useMemo(() => parseDrawingJson(initialJson), [initialJson]);
   const initial = useMemo(
@@ -302,10 +319,22 @@ function FlowSurface({
   const [edges, setEdges] = useState<Edge[]>(initial.edges);
   const [nodeShape, setNodeShape] = useState<NodeShape>("rounded");
   const [edgeStyle, setEdgeStyle] = useState<EdgeStyle>("smoothstep");
-  const [selection, setSelection] = useState<{
-    nodes: string[];
-    edges: string[];
-  }>({ nodes: [], edges: [] });
+  const selectionRef = useRef<{ nodes: string[]; edges: string[] }>({
+    nodes: [],
+    edges: [],
+  });
+  const onChangeRef = useRef(onChange);
+  const previewOnUnmountRef = useRef(previewOnUnmount);
+  const latestRef = useRef({ nodes, edges });
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    previewOnUnmountRef.current = previewOnUnmount;
+  }, [previewOnUnmount]);
+  useEffect(() => {
+    latestRef.current = { nodes, edges };
+  }, [nodes, edges]);
   const mountedRef = useRef(false);
 
   // One debounce after state settles, instead of scheduling inside every
@@ -317,13 +346,25 @@ function FlowSurface({
     }
     const timer = window.setTimeout(() => {
       const payload = { type: "flow", nodes, edges };
-      onChange(
-        JSON.stringify(payload, null, 2),
-        withPreview ? (flowPreviewSvg(payload) ?? undefined) : undefined,
-      );
+      onChangeRef.current(JSON.stringify(payload, null, 2));
     }, CHANGE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [nodes, edges, onChange, withPreview]);
+  }, [nodes, edges]);
+
+  // Final scene save + optional thumbnail when the surface closes.
+  useEffect(
+    () => () => {
+      const { nodes: finalNodes, edges: finalEdges } = latestRef.current;
+      const payload = { type: "flow", nodes: finalNodes, edges: finalEdges };
+      onChangeRef.current(
+        JSON.stringify(payload, null, 2),
+        previewOnUnmountRef.current
+          ? (flowPreviewSvg(payload) ?? undefined)
+          : undefined,
+      );
+    },
+    [],
+  );
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) =>
@@ -351,10 +392,10 @@ function FlowSurface({
       nodes: Node[];
       edges: Edge[];
     }) => {
-      setSelection({
+      selectionRef.current = {
         nodes: selectedNodes.map((node) => node.id),
         edges: selectedEdges.map((edge) => edge.id),
-      });
+      };
       if (selectedNodes.length === 1) {
         const shape = selectedNodes[0].data?.shape;
         if (typeof shape === "string") setNodeShape(shape as NodeShape);
@@ -374,10 +415,11 @@ function FlowSurface({
 
   const applyNodeShape = (shape: NodeShape) => {
     setNodeShape(shape);
-    if (selection.nodes.length === 0) return;
+    const selected = new Set(selectionRef.current.nodes);
+    if (selected.size === 0) return;
     setNodes((current) =>
       current.map((node) =>
-        selection.nodes.includes(node.id)
+        selected.has(node.id)
           ? { ...node, data: { ...node.data, shape } }
           : node,
       ),
@@ -389,8 +431,8 @@ function FlowSurface({
     // With edges selected restyle just those; otherwise restyle all connections
     // so the control gives immediate feedback and stays the default for new ones.
     const targets =
-      selection.edges.length > 0
-        ? new Set(selection.edges)
+      selectionRef.current.edges.length > 0
+        ? new Set(selectionRef.current.edges)
         : new Set(edges.map((edge) => edge.id));
     if (targets.size === 0) return;
     setEdges((current) =>

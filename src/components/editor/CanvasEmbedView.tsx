@@ -5,7 +5,7 @@ import { useCanvases } from "../../context/CanvasesContext";
 import * as canvasService from "../../services/canvases";
 import { excalidrawPreviewUri } from "../../lib/drawings";
 import { SwatchIcon, TrashIcon, WorkflowIcon } from "../icons";
-import type { CanvasDocument } from "../../types/note";
+import type { CanvasMetadata } from "../../types/note";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,7 +20,7 @@ import {
 export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
   const { openCanvas } = useCanvases();
   const id = String(node.attrs.id ?? "");
-  const [canvas, setCanvas] = useState<CanvasDocument | null>(null);
+  const [canvas, setCanvas] = useState<CanvasMetadata | null>(null);
   const [missing, setMissing] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
 
@@ -32,7 +32,7 @@ export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
         return;
       }
       try {
-        const next = await canvasService.readCanvas(id);
+        const next = await canvasService.readCanvasMetadata(id);
         if (!cancelled) {
           setCanvas(next);
           setMissing(false);
@@ -64,7 +64,7 @@ export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
       <div className="flex items-center gap-3 rounded-lg border border-border bg-bg-secondary p-3">
         <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white">
           {previewUri ? (
-            <img src={previewUri} alt="" className="h-full w-full object-contain" />
+            <img src={previewUri} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
           ) : canvas?.kind === "flow" ? (
             <WorkflowIcon className="h-5 w-5 text-text-muted" />
           ) : (

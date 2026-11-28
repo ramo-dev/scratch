@@ -9,7 +9,12 @@ import {
 } from "react";
 import * as canvasService from "../services/canvases";
 import { makeExcalidrawJson, makeFlowJson } from "../lib/drawings";
-import type { CanvasDocument, CanvasKind, CanvasMetadata } from "../types/note";
+import type {
+  CanvasDocument,
+  CanvasKind,
+  CanvasMetadata,
+  CanvasWriteResult,
+} from "../types/note";
 
 export type LibraryMode = "notes" | "canvases";
 
@@ -29,7 +34,7 @@ interface CanvasesContextValue {
     scene: string;
     preview?: string | null;
     title?: string;
-  }) => Promise<CanvasDocument>;
+  }) => Promise<CanvasWriteResult>;
   renameCanvas: (id: string, title: string) => Promise<void>;
   deleteCanvas: (id: string) => Promise<void>;
 }
@@ -116,12 +121,40 @@ export function CanvasesProvider({ children }: { children: ReactNode }) {
       title?: string;
     }) => {
       const saved = await canvasService.saveCanvas(input);
-      setActiveCanvas((current) => (current?.id === saved.id ? saved : current));
-      await refresh();
-      window.dispatchEvent(new CustomEvent("canvas-changed"));
+      // Scene autosaves no longer re-fetch the whole library (which would ship
+      // every canvas preview back). Update the one row locally instead.
+      setCanvases((current) => {
+        const exists = current.some((canvas) => canvas.id === saved.id);
+        const next = exists
+          ? current.map((canvas) =>
+              canvas.id === saved.id
+                ? {
+                    ...canvas,
+                    ...saved,
+                    preview: input.preview ?? canvas.preview,
+                  }
+                : canvas,
+            )
+          : [saved, ...current];
+        return next.sort((a, b) => b.modified - a.modified);
+      });
+      setActiveCanvas((current) =>
+        current?.id === saved.id
+          ? {
+              ...current,
+              ...saved,
+              scene: input.scene,
+              preview: input.preview ?? current.preview,
+            }
+          : current,
+      );
+      // Only preview/title changes need embeds/thumbnails to refresh.
+      if (input.preview != null || input.title != null) {
+        window.dispatchEvent(new CustomEvent("canvas-changed"));
+      }
       return saved;
     },
-    [refresh],
+    [],
   );
 
   const renameCanvas = useCallback(
@@ -129,19 +162,27 @@ export function CanvasesProvider({ children }: { children: ReactNode }) {
       const trimmed = title.trim();
       if (!trimmed) return;
       const current = await canvasService.readCanvas(id);
-      await canvasService.saveCanvas({
+      const saved = await canvasService.saveCanvas({
         id,
         scene: current.scene,
         preview: current.preview ?? null,
         title: trimmed,
       });
-      setActiveCanvas((canvas) =>
-        canvas?.id === id ? { ...canvas, title: trimmed } : canvas,
+      setCanvases((canvases) =>
+        canvases.map((canvas) =>
+          canvas.id === id
+            ? { ...canvas, ...saved, preview: canvas.preview }
+            : canvas,
+        ),
       );
-      await refresh();
+      setActiveCanvas((canvas) =>
+        canvas?.id === id
+          ? { ...canvas, ...saved, title: trimmed, preview: canvas.preview }
+          : canvas,
+      );
       window.dispatchEvent(new CustomEvent("canvas-changed"));
     },
-    [refresh],
+    [],
   );
 
   const deleteCanvas = useCallback(

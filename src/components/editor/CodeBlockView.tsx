@@ -158,6 +158,7 @@ export function CodeBlockView({
       )}
       <div className="relative flex items-center h-6">
         <select
+          aria-label="Code block language"
           value={language}
           onChange={handleLanguageChange}
           className="appearance-none bg-transparent text-text-muted text-xs h-6 cursor-pointer outline-none pr-4 pl-1.5 rounded hover:bg-bg-emphasis transition-colors"
@@ -217,7 +218,6 @@ export function CodeBlockView({
                 kind={language as DrawingLanguage}
                 initialJson={codeContent}
                 onChange={handleCanvasChange}
-                withPreview={false}
                 className="h-full"
               />
             </Suspense>

@@ -9,6 +9,14 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   const b=await launchChromium();
   const p=await b.newPage({viewport:{width:1500,height:950}});
   const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
+  const listCalls=[];
+  p.on("request",(request)=>{
+    if(!request.url().includes("/api/invoke")) return;
+    try {
+      const body=JSON.parse(request.postData()||"{}");
+      if(body.cmd==="list_canvases") listCalls.push(Date.now());
+    } catch { /* ignore */ }
+  });
   await p.goto(BASE,{waitUntil:"networkidle"}); await p.waitForTimeout(1500);
   // sidebar toggle exists, canvases mode
   const toggle=await p.getByRole("tab",{name:"Canvases"}).count();
@@ -24,11 +32,12 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   }
   check(await p.locator(".excalidraw").count()>=1,"drawing studio did not open for new canvas");
   check(!/Save drawing/.test(await p.locator("body").innerText()),"drawing save dialog still present");
-  const list1=await api("list_canvases");
+  let list1=await api("list_canvases");
   check(list1.length===1 && list1[0].kind==="excalidraw","canvas not created: "+JSON.stringify(list1));
+  check(!list1[0].preview,"drawing preview generated before leaving the canvas");
   const canvasId=list1[0].id;
   check(await p.getByLabel("Canvas title").count()>=1,"canvas studio missing");
-  // create diagram
+  // create diagram — leaving the drawing should generate its thumbnail once
   await p.getByLabel("New Canvas").click(); await p.waitForTimeout(300);
   await p.getByRole("menuitem",{name:/New Diagram/}).click();
   for (let attempt=0; attempt<12; attempt++) {
@@ -36,9 +45,30 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
     if ((await p.locator(".react-flow").count())>0) break;
   }
   check(await p.locator(".react-flow").count()>=1,"flow studio did not open");
+  await p.waitForTimeout(2200);
+  const listCallsBeforeEdit=listCalls.length;
   await p.getByRole("button",{name:"Add node"}).click();
+  await p.waitForTimeout(1500);
   let list2=await api("list_canvases");
-  for (let attempt=0; attempt<12; attempt++) {
+  const flowBeforeLeave=list2.find(c=>c.kind==="flow");
+  check(!flowBeforeLeave?.preview,"flow preview generated during editing");
+  check(listCalls.length===listCallsBeforeEdit,"canvas list refetched during editing");
+  // drawing thumbnail was generated when its studio unmounted
+  for (let attempt=0; attempt<15; attempt++) {
+    await p.waitForTimeout(400);
+    list2=await api("list_canvases");
+    if (list2.find(c=>c.kind==="excalidraw")?.preview) break;
+  }
+  check(!!list2.find(c=>c.kind==="excalidraw")?.preview,"drawing thumbnail not generated on leave");
+  // rename canvas, then leave to generate its thumbnail
+  await p.getByLabel("Canvas title").fill("System map"); await p.keyboard.press("Enter");
+  for (let attempt=0; attempt<10; attempt++) {
+    await p.waitForTimeout(300);
+    if ((await api("list_canvases")).some(c=>c.title==="System map")) break;
+  }
+  check((await api("list_canvases")).some(c=>c.title==="System map"),"rename failed");
+  await p.getByLabel("Back to notes").click();
+  for (let attempt=0; attempt<15; attempt++) {
     await p.waitForTimeout(400);
     list2=await api("list_canvases");
     if (list2.find(c=>c.kind==="flow")?.preview) break;
@@ -46,13 +76,11 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   check(list2.length===2,"second canvas not created");
   const flow=list2.find(c=>c.kind==="flow");
   check(!!flow?.preview,"flow preview not stored");
-  // rename canvas
-  await p.getByLabel("Canvas title").fill("System map"); await p.keyboard.press("Enter");
-  for (let attempt=0; attempt<10; attempt++) {
-    await p.waitForTimeout(300);
-    if ((await api("list_canvases")).some(c=>c.title==="System map")) break;
-  }
-  check((await api("list_canvases")).some(c=>c.title==="System map"),"rename failed");
+  // save_canvas should return metadata, not the whole scene again
+  const flowCanvas=await api("read_canvas",{id:flow.id});
+  const saveResponse=await api("save_canvas",{id:flow.id,scene:flowCanvas.scene});
+  check(!("scene" in saveResponse),"save_canvas still returns full scene");
+  check(!("preview" in saveResponse),"save_canvas still returns full preview");
   // switch notes and embed canvas via slash
   await p.getByRole("tab",{name:"Notes"}).click(); await p.waitForTimeout(600);
   await p.getByText("Canvas host",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(700);

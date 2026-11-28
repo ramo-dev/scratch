@@ -26,6 +26,45 @@ pub struct CanvasMetadata {
     pub modified: i64,
 }
 
+impl Canvas {
+    pub fn metadata(&self) -> CanvasMetadata {
+        CanvasMetadata {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            kind: self.kind.clone(),
+            folder: self.folder.clone(),
+            preview: self.preview.clone(),
+            created: self.created,
+            modified: self.modified,
+        }
+    }
+}
+
+/// Small save response: never includes the scene or the (possibly large) preview.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasWriteResult {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub folder: String,
+    pub created: i64,
+    pub modified: i64,
+}
+
+impl CanvasMetadata {
+    pub fn write_result(&self) -> CanvasWriteResult {
+        CanvasWriteResult {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            kind: self.kind.clone(),
+            folder: self.folder.clone(),
+            created: self.created,
+            modified: self.modified,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Canvas {
@@ -88,6 +127,10 @@ impl Store {
         Ok(rows)
     }
 
+    pub fn read_canvas_metadata(&self, id: &str) -> Result<CanvasMetadata> {
+        Ok(self.read_canvas(id)?.metadata())
+    }
+
     pub fn read_canvas(&self, id: &str) -> Result<Canvas> {
         let conn = self.conn()?;
         conn.query_row(
@@ -147,14 +190,14 @@ impl Store {
         preview: Option<&str>,
         title: Option<&str>,
         folder: Option<&str>,
-    ) -> Result<Canvas> {
+    ) -> Result<CanvasWriteResult> {
         let now = unix_now();
         let conn = self.conn()?;
         let updated = conn
             .execute(
                 "UPDATE canvases
                  SET scene = ?2,
-                     preview = ?3,
+                     preview = COALESCE(?3, preview),
                      title = COALESCE(?4, title),
                      folder = COALESCE(?5, folder),
                      updated_at = ?6
@@ -173,7 +216,7 @@ impl Store {
             anyhow::bail!("Canvas not found: {id}");
         }
         drop(conn);
-        self.read_canvas(id)
+        Ok(self.read_canvas_metadata(id)?.write_result())
     }
 
     pub fn delete_canvas(&self, id: &str) -> Result<()> {

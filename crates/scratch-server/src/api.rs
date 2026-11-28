@@ -154,6 +154,10 @@ fn dispatch(store: &Store, cmd: &str, args: &Value, events: &EventBus) -> Result
             let id = required_str(args, "id")?;
             to_value(store.read_canvas(id).map_err(core_error)?)
         }
+        "read_canvas_metadata" => {
+            let id = required_str(args, "id")?;
+            to_value(store.read_canvas_metadata(id).map_err(core_error)?)
+        }
         "create_canvas" => {
             let kind = required_str(args, "kind")?;
             let title = optional_str(args, "title")?;

@@ -54,8 +54,9 @@ export function CanvasStudio() {
         await saveCanvas({
           id: activeCanvas.id,
           scene: json,
+          // Preview only arrives when the surface unmounts; rename is handled
+          // separately on blur so scene autosaves never refetch the library.
           preview: preview ?? null,
-          title: title.trim() || undefined,
         });
         setSaveState("saved");
       } catch (error) {
@@ -64,7 +65,7 @@ export function CanvasStudio() {
         console.error(error);
       }
     },
-    [activeCanvas, saveCanvas, title],
+    [activeCanvas, saveCanvas],
   );
 
   if (!activeCanvas) {
@@ -182,7 +183,7 @@ export function CanvasStudio() {
             kind={activeCanvas.kind}
             initialJson={activeCanvas.scene}
             onChange={(json, preview) => void handleChange(json, preview)}
-            withPreview
+            previewOnUnmount
             className="h-full"
           />
         </Suspense>

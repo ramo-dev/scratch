@@ -273,19 +273,18 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
   );
 
   const toggleSearch = useCallback(() => {
-    setSearchOpen((prev) => {
-      if (prev) {
-        // Closing search — clear query
-        setInputValue("");
-        setCanvasFilter("");
-        clearSearch();
-      } else {
-        // Opening search — clear multi-selection
-        setMultiSelectedNoteIds(new Set());
-      }
-      return !prev;
-    });
-  }, [clearSearch]);
+    const nextOpen = !searchOpen;
+    setSearchOpen(nextOpen);
+    if (!nextOpen) {
+      // Closing search — clear query
+      setInputValue("");
+      setCanvasFilter("");
+      clearSearch();
+    } else {
+      // Opening search — clear multi-selection
+      setMultiSelectedNoteIds(new Set());
+    }
+  }, [clearSearch, searchOpen]);
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false);

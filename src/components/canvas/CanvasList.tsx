@@ -70,7 +70,7 @@ export function CanvasList({ filter = "" }: { filter?: string }) {
           >
             <span className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white">
               {uri ? (
-                <img src={uri} alt="" className="h-full w-full object-contain" />
+                <img src={uri} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
               ) : canvas.kind === "flow" ? (
                 <WorkflowIcon className="h-4 w-4 text-text-muted" />
               ) : (

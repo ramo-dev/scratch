@@ -159,10 +159,14 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   follows `--color-bg`, and the dark/light theme is applied/updated through the Excalidraw API.
   React Flow's canvas, dot grid, edges, controls and attribution use the Scratch `--color-*`
   tokens, so diagrams no longer stay white in dark mode.
-- Canvas performance: inline surfaces mount lazily once they approach the viewport, skip the
-  expensive SVG preview export (only the canvas library generates previews), debounce writes at
-  700 ms, and React Flow only renders visible nodes. The Excalidraw/React Flow chunks stay lazy,
-  so notes without drawings don't pay for them.
+- Canvas performance: inline surfaces mount lazily once they approach the viewport; scene autosaves
+  debounce at 1 s without exporting SVG previews; the canvas-library thumbnail is generated **once
+  when the surface unmounts** (leaving the canvas), never while the user is drawing. Scene saves
+  return only a small `CanvasWriteResult` (no scene/preview), update the one sidebar row locally and
+  do **not** re-fetch `list_canvases`, so thumbnails no longer move with every stroke or hammer the
+  API. Canvas embeds fetch metadata only (`read_canvas_metadata`) instead of the full scene, and
+  thumbnails use `loading="lazy"`. React Flow only renders visible nodes; Excalidraw/React Flow
+  chunks stay lazy so notes without drawings don't pay for them.
 - Editor structure: `Editor.tsx` owns the TipTap lifecycle; the formatting markdown specs live in
   `editor/formatting.ts`, the toolbar/selection popover in `editor/components/`, search/heading
   range helpers in `editor/helpers/`, and drawing surfaces in `editor/CanvasSurface.tsx`. Shared

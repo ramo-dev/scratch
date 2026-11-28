@@ -34,11 +34,11 @@ export function FolderNameDialog({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setName(defaultValue);
-      // Auto-focus with delay to ensure dialog is rendered
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (!open) return;
+    setName(defaultValue);
+    // Auto-focus with delay to ensure dialog is rendered
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
   }, [open, defaultValue]);
 
   const handleConfirm = useCallback(() => {
