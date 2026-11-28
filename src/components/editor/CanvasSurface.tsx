@@ -15,6 +15,8 @@ import {
   Background,
   Controls,
   Handle,
+  MarkerType,
+  MiniMap,
   Position,
   addEdge,
   useReactFlow,
@@ -198,14 +200,25 @@ function ExcalidrawSurface({
   );
 }
 
-type NodeShape = "rounded" | "rectangle" | "ellipse" | "diamond";
+type NodeShape =
+  | "rounded"
+  | "rectangle"
+  | "ellipse"
+  | "diamond"
+  | "hexagon"
+  | "cylinder"
+  | "parallelogram";
 type EdgeStyle = "smoothstep" | "straight" | "step" | "default";
+type ArrowMode = "end" | "both" | "none";
 
 const NODE_SHAPES: Array<{ value: NodeShape; label: string }> = [
   { value: "rounded", label: "Rounded" },
   { value: "rectangle", label: "Rectangle" },
   { value: "ellipse", label: "Ellipse" },
   { value: "diamond", label: "Decision" },
+  { value: "hexagon", label: "Hexagon" },
+  { value: "cylinder", label: "Database" },
+  { value: "parallelogram", label: "Data / I/O" },
 ];
 
 const EDGE_STYLES: Array<{ value: EdgeStyle; label: string }> = [
@@ -215,58 +228,127 @@ const EDGE_STYLES: Array<{ value: EdgeStyle; label: string }> = [
   { value: "default", label: "Curve" },
 ];
 
-function shapeClass(shape: string): string {
+const ARROW_MODES: Array<{ value: ArrowMode; label: string }> = [
+  { value: "end", label: "End" },
+  { value: "both", label: "Both" },
+  { value: "none", label: "None" },
+];
+
+const edgeMarker = {
+  type: MarkerType.ArrowClosed,
+  width: 16,
+  height: 16,
+  color: "var(--color-text-muted)",
+};
+
+function arrowProps(mode: ArrowMode) {
+  return {
+    markerEnd: mode === "none" ? undefined : edgeMarker,
+    markerStart: mode === "both" ? edgeMarker : undefined,
+  };
+}
+
+function withArrowheads(edge: Edge): Edge {
+  const stored = edge.data?.arrow;
+  const mode: ArrowMode =
+    stored === "none" || stored === "both" || stored === "end"
+      ? stored
+      : edge.markerStart
+        ? "both"
+        : "end";
+  return { ...edge, ...arrowProps(mode), data: { ...edge.data, arrow: mode } };
+}
+
+function nodeShapeArt(shape: string, active: boolean) {
+  const fill = "var(--color-bg)";
+  const stroke = active ? "var(--color-accent)" : "var(--color-border)";
+  const props = {
+    fill,
+    stroke,
+    strokeWidth: 2,
+    vectorEffect: "non-scaling-stroke" as const,
+  };
   switch (shape) {
     case "rectangle":
-      return "rounded-none";
+      return <rect x="1" y="1" width="98" height="98" rx="0" {...props} />;
     case "ellipse":
-      return "rounded-full px-6 py-2.5";
+      return <ellipse cx="50" cy="50" rx="49" ry="49" {...props} />;
     case "diamond":
-      return "px-8 py-3";
+      return <polygon points="50,2 98,50 50,98 2,50" {...props} />;
+    case "hexagon":
+      return <polygon points="25,2 75,2 98,50 75,98 25,98 2,50" {...props} />;
+    case "parallelogram":
+      return <polygon points="18,2 98,2 82,98 2,98" {...props} />;
+    case "cylinder":
+      return (
+        <g {...props}>
+          <path d="M2 15 L2 85 C2 94 24 98 50 98 C76 98 98 94 98 85 L98 15" />
+          <ellipse cx="50" cy="15" rx="48" ry="13" fill="var(--color-bg)" />
+        </g>
+      );
     default:
-      return "rounded-lg";
+      return <rect x="1" y="1" width="98" height="98" rx="10" {...props} />;
   }
 }
 
-function ScratchNode({ id, data }: NodeProps) {
-  const { updateNodeData } = useReactFlow();
+const SHAPE_PADDING: Record<string, string> = {
+  diamond: "px-8 py-5",
+  ellipse: "px-6 py-3",
+  hexagon: "px-7 py-3",
+  parallelogram: "px-7 py-3",
+  cylinder: "px-5 py-4",
+};
+
+function ScratchNode({ id, data, selected }: NodeProps) {
+  const { updateNodeData, deleteElements } = useReactFlow();
   const [editing, setEditing] = useState(false);
+  const [focused, setFocused] = useState(false);
   const label = String((data as { label?: string })?.label ?? "");
   const shape = String((data as { shape?: string })?.shape ?? "rounded");
+  const active = Boolean(selected) || focused;
   const isDiamond = shape === "diamond";
 
   return (
     <div
       data-shape={shape}
-      className={`relative flex min-h-[56px] min-w-[120px] items-center justify-center px-3 py-2 text-center text-sm text-text ${
-        isDiamond
-          ? "min-h-[90px] min-w-[160px] border-0 bg-transparent px-8 py-5"
-          : `border-2 border-border bg-bg shadow-sm ${shapeClass(shape)}`
-      }`}
+      data-active={active ? "true" : "false"}
+      role="button"
+      tabIndex={0}
+      aria-label={`${label || "Node"} (${shape} shape)`}
+      className={`scratch-node relative flex min-h-[56px] min-w-[120px] items-center justify-center text-center text-sm text-text outline-none ${
+        SHAPE_PADDING[shape] ?? "px-4 py-2"
+      } ${isDiamond ? "min-h-[90px] min-w-[160px]" : ""}`}
       onDoubleClick={(event: ReactMouseEvent) => {
         event.stopPropagation();
         setEditing(true);
       }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === "F2") {
+          event.preventDefault();
+          setEditing(true);
+        } else if (event.key === "Delete" || event.key === "Backspace") {
+          event.preventDefault();
+          event.stopPropagation();
+          void deleteElements({ nodes: [{ id }] });
+        }
+      }}
     >
-      {isDiamond && (
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full overflow-visible"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-        >
-          <polygon
-            points="50,2 98,50 50,98 2,50"
-            style={{
-              fill: "var(--color-bg)",
-              stroke: "var(--color-border)",
-            }}
-            strokeWidth={2}
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      )}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+      >
+        {nodeShapeArt(shape, active)}
+      </svg>
       <Handle type="target" position={Position.Left} />
+      <Handle type="source" position={Position.Right} />
+      <Handle type="target" position={Position.Top} id="target-top" />
+      <Handle type="source" position={Position.Top} id="source-top" />
+      <Handle type="target" position={Position.Bottom} id="target-bottom" />
+      <Handle type="source" position={Position.Bottom} id="source-bottom" />
       <div className="relative z-10">
         {editing ? (
           <input
@@ -282,6 +364,8 @@ function ScratchNode({ id, data }: NodeProps) {
               if (event.key === "Enter") {
                 updateNodeData(id, { label: event.currentTarget.value });
                 setEditing(false);
+              } else if (event.key === "Escape") {
+                setEditing(false);
               }
             }}
           />
@@ -289,7 +373,6 @@ function ScratchNode({ id, data }: NodeProps) {
           <span>{label || "Node"}</span>
         )}
       </div>
-      <Handle type="source" position={Position.Right} />
     </div>
   );
 }
@@ -309,7 +392,9 @@ function FlowSurface({
   const initial = useMemo(
     () => ({
       nodes: (Array.isArray(parsed?.nodes) ? parsed.nodes : []) as Node[],
-      edges: (Array.isArray(parsed?.edges) ? parsed.edges : []) as Edge[],
+      edges: (Array.isArray(parsed?.edges) ? parsed.edges : []).map(
+        (edge) => withArrowheads(edge as Edge),
+      ),
     }),
     // Only used for mounting; later saves must not reset the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,6 +404,10 @@ function FlowSurface({
   const [edges, setEdges] = useState<Edge[]>(initial.edges);
   const [nodeShape, setNodeShape] = useState<NodeShape>("rounded");
   const [edgeStyle, setEdgeStyle] = useState<EdgeStyle>("smoothstep");
+  const [arrowMode, setArrowMode] = useState<ArrowMode>("end");
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
+  const [edgeLabel, setEdgeLabel] = useState("");
+  const flow = useReactFlow();
   const selectionRef = useRef<{ nodes: string[]; edges: string[] }>({
     nodes: [],
     edges: [],
@@ -379,9 +468,17 @@ function FlowSurface({
   const onConnect = useCallback(
     (connection: Connection) =>
       setEdges((current) =>
-        addEdge({ ...connection, type: edgeStyle }, current),
+        addEdge(
+          {
+            ...connection,
+            type: edgeStyle,
+            ...arrowProps(arrowMode),
+            data: { arrow: arrowMode },
+          },
+          current,
+        ),
       ),
-    [edgeStyle],
+    [arrowMode, edgeStyle],
   );
 
   const onSelectionChange = useCallback(
@@ -396,6 +493,20 @@ function FlowSurface({
         nodes: selectedNodes.map((node) => node.id),
         edges: selectedEdges.map((edge) => edge.id),
       };
+      setSelectedEdgeIds(selectionRef.current.edges);
+      if (selectedEdges.length === 1) {
+        setEdgeLabel(String(selectedEdges[0].label ?? ""));
+        const arrow = selectedEdges[0].data?.arrow;
+        if (arrow === "end" || arrow === "both" || arrow === "none") {
+          setArrowMode(arrow);
+        } else if (selectedEdges[0].markerStart) {
+          setArrowMode("both");
+        } else if (selectedEdges[0].markerEnd) {
+          setArrowMode("end");
+        }
+      } else if (selectedEdges.length === 0) {
+        setEdgeLabel("");
+      }
       if (selectedNodes.length === 1) {
         const shape = selectedNodes[0].data?.shape;
         if (typeof shape === "string") setNodeShape(shape as NodeShape);
@@ -442,6 +553,54 @@ function FlowSurface({
     );
   };
 
+  const applyArrowMode = (mode: ArrowMode) => {
+    setArrowMode(mode);
+    const targets =
+      selectionRef.current.edges.length > 0
+        ? new Set(selectionRef.current.edges)
+        : new Set(edges.map((edge) => edge.id));
+    if (targets.size === 0) return;
+    setEdges((current) =>
+      current.map((edge) =>
+        targets.has(edge.id)
+          ? {
+              ...edge,
+              ...arrowProps(mode),
+              data: { ...edge.data, arrow: mode },
+            }
+          : edge,
+      ),
+    );
+  };
+
+  const applyEdgeLabel = (label: string) => {
+    setEdgeLabel(label);
+    if (selectedEdgeIds.length === 0) return;
+    const targets = new Set(selectedEdgeIds);
+    setEdges((current) =>
+      current.map((edge) =>
+        targets.has(edge.id)
+          ? { ...edge, label: label.trim() || undefined }
+          : edge,
+      ),
+    );
+  };
+
+  const focusShapes = () => {
+    const selected = new Set(selectionRef.current.nodes);
+    const selectedNodes = flow.getNodes().filter((node) => selected.has(node.id));
+    void flow.fitView(
+      selectedNodes.length > 0
+        ? {
+            nodes: selectedNodes,
+            padding: 0.7,
+            maxZoom: 1.5,
+            duration: 300,
+          }
+        : { padding: 0.3, maxZoom: 1, duration: 300 },
+    );
+  };
+
   const addNode = () => {
     const id = `node_${Date.now().toString(36)}`;
     setNodes((current) => [
@@ -459,8 +618,8 @@ function FlowSurface({
   };
 
   return (
-    <div className={`scratch-canvas ${className ?? ""}`}>
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5">
+    <div className={`scratch-canvas flex h-full min-h-0 flex-col ${className ?? ""}`}>
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5">
         <div className="relative flex h-7 items-center">
           <select
             aria-label="Node shape"
@@ -496,11 +655,45 @@ function FlowSurface({
           </select>
           <ChevronDownIcon className="pointer-events-none absolute right-1 h-3 w-3 stroke-[1.8] text-text-muted" />
         </div>
+        <div className="relative flex h-7 items-center">
+          <select
+            aria-label="Arrowheads"
+            value={arrowMode}
+            onChange={(event) =>
+              applyArrowMode(event.target.value as ArrowMode)
+            }
+            className="h-7 appearance-none rounded-md border border-border bg-bg-secondary pl-2 pr-5 text-xs text-text outline-none transition-colors hover:bg-bg-muted"
+          >
+            {ARROW_MODES.map((mode) => (
+              <option key={mode.value} value={mode.value}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon className="pointer-events-none absolute right-1 h-3 w-3 stroke-[1.8] text-text-muted" />
+        </div>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={focusShapes}
+          title="Focus selected shapes, or fit the whole diagram"
+        >
+          Focus
+        </Button>
+        {selectedEdgeIds.length > 0 && (
+          <input
+            aria-label="Edge label"
+            placeholder="Edge label"
+            value={edgeLabel}
+            onChange={(event) => applyEdgeLabel(event.target.value)}
+            className="h-7 w-28 rounded-md border border-border bg-bg-secondary px-2 text-xs text-text outline-none placeholder:text-text-muted focus:border-accent"
+          />
+        )}
         <span className="hidden text-2xs text-text-muted sm:inline">
-          Select to restyle · drag to connect
+          Select to restyle · drag handles to connect
         </span>
       </div>
-      <div className="h-[calc(100%-2.25rem)] min-h-0">
+      <div className="min-h-0 flex-1">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -520,6 +713,12 @@ function FlowSurface({
         >
           <Background />
           <Controls />
+          <MiniMap
+            pannable
+            zoomable
+            ariaLabel="Diagram minimap"
+            className="scratch-minimap"
+          />
         </ReactFlow>
       </div>
     </div>

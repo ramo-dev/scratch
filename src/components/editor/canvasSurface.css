@@ -62,3 +62,54 @@
     radial-gradient(var(--color-border) 1px, transparent 1px) 0 0 / 16px 16px,
     var(--color-bg);
 }
+
+/* Diagram nodes: keyboard/selection focus and connector handles. */
+.scratch-node {
+  cursor: grab;
+}
+
+.scratch-node:active {
+  cursor: grabbing;
+}
+
+.scratch-node:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.react-flow__node .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-border);
+  background: var(--color-bg);
+  opacity: 0;
+  transition: opacity 120ms ease, border-color 120ms ease;
+}
+
+.react-flow__node:hover .react-flow__handle,
+.react-flow__node.selected .react-flow__handle,
+.react-flow__node:focus-within .react-flow__handle,
+.react-flow__node.connecting .react-flow__handle {
+  opacity: 1;
+}
+
+.react-flow__handle:hover {
+  border-color: var(--color-accent);
+  background: var(--color-bg);
+}
+
+.react-flow__node.selected .scratch-node svg {
+  filter: drop-shadow(0 0 2px var(--color-accent));
+}
+
+/* Minimap uses the same theme tokens as the canvas. */
+.react-flow__minimap.scratch-minimap {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.react-flow__minimap.scratch-minimap .react-flow__minimap-mask {
+  fill: color-mix(in srgb, var(--color-text) 8%, transparent);
+}

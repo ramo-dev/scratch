@@ -91,6 +91,8 @@ interface FlowEdge {
   source: string;
   target: string;
   type?: string;
+  label?: string;
+  data?: { arrow?: string };
 }
 
 /** Lightweight static SVG preview for React Flow JSON (no React instance per block). */
@@ -132,7 +134,14 @@ export function flowPreviewSvg(data: Record<string, unknown>): string | null {
       } else {
         d = `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
       }
-      return `<path d="${d}" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>`;
+      const arrow = edge.data?.arrow ?? "end";
+      const markerEnd = arrow === "none" ? "" : ' marker-end="url(#arrow)"';
+      const markerStart =
+        arrow === "both" ? ' marker-start="url(#arrow)"' : "";
+      const label = edge.label
+        ? `<text x="${mid}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#475569">${escapeXml(edge.label)}</text>`
+        : "";
+      return `<path d="${d}" fill="none" stroke="#64748b" stroke-width="1.5"${markerStart}${markerEnd}/>${label}`;
     })
     .join("");
   const nodeSvg = boxes
@@ -145,6 +154,12 @@ export function flowPreviewSvg(data: Record<string, unknown>): string | null {
         shapeEl = `<ellipse cx="${cx}" cy="${cy}" rx="${box.w / 2}" ry="${box.h / 2}" ${fill}/>`;
       } else if (box.shape === "diamond") {
         shapeEl = `<polygon points="${cx},${box.y} ${box.x + box.w},${cy} ${cx},${box.y + box.h} ${box.x},${cy}" ${fill}/>`;
+      } else if (box.shape === "hexagon") {
+        shapeEl = `<polygon points="${box.x + box.w * 0.25},${box.y} ${box.x + box.w * 0.75},${box.y} ${box.x + box.w},${cy} ${box.x + box.w * 0.75},${box.y + box.h} ${box.x + box.w * 0.25},${box.y + box.h} ${box.x},${cy}" ${fill}/>`;
+      } else if (box.shape === "parallelogram") {
+        shapeEl = `<polygon points="${box.x + box.w * 0.18},${box.y} ${box.x + box.w},${box.y} ${box.x + box.w * 0.82},${box.y + box.h} ${box.x},${box.y + box.h}" ${fill}/>`;
+      } else if (box.shape === "cylinder") {
+        shapeEl = `<g><path d="M${box.x} ${box.y + box.h * 0.22} L${box.x} ${box.y + box.h * 0.78} C${box.x} ${box.y + box.h * 0.93} ${box.x + box.w * 0.22} ${box.y + box.h} ${cx} ${box.y + box.h} C${box.x + box.w * 0.78} ${box.y + box.h} ${box.x + box.w} ${box.y + box.h * 0.93} ${box.x + box.w} ${box.y + box.h * 0.78} L${box.x + box.w} ${box.y + box.h * 0.22}" ${fill}/><ellipse cx="${cx}" cy="${box.y + box.h * 0.22}" rx="${box.w / 2}" ry="${box.h * 0.13}" ${fill}/></g>`;
       } else {
         const rx = box.shape === "rectangle" ? 0 : 6;
         shapeEl = `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${rx}" ${fill}/>`;

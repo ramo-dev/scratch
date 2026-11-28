@@ -35,9 +35,13 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
    return match ? Number(match[1]) : null;
  });
  check(flowZoom!==null && flowZoom<=1.01,"diagram opens too zoomed: "+flowZoom);
- check(await p.getByLabel("Node shape").count()===1,"shape control missing");
+ const shapeOptions=await p.getByLabel("Node shape").locator("option").allTextContents();
+ check(shapeOptions.includes("Hexagon") && shapeOptions.includes("Database"),"extended shapes missing");
  check(await p.getByLabel("Connection type").count()===1,"connection control missing");
- await p.getByLabel("Node shape").selectOption("ellipse");
+ check(await p.getByLabel("Arrowheads").count()===1,"arrowhead control missing");
+ check(await p.locator(".react-flow__minimap").count()===1,"diagram minimap missing");
+ check(await p.getByRole("button",{name:"Focus"}).count()===1,"focus control missing");
+ await p.getByLabel("Node shape").selectOption("hexagon");
  const flowStarter=JSON.parse(md.split("```flow")[1].split("```")[0]).nodes.length;
  await p.getByRole("button",{name:"Add node"}).click();
  let flowJson=null;
@@ -48,7 +52,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
    if (flowJson.nodes.length===flowStarter+1) break;
  }
  check(flowJson?.nodes.length===flowStarter+1,"flow inline autosave failed: "+flowJson?.nodes.length);
- check(flowJson.nodes.at(-1)?.data?.shape==="ellipse","new node shape not saved");
+ check(flowJson.nodes.at(-1)?.data?.shape==="hexagon","new node shape not saved");
  // change the connection style for all existing edges (no edge selection needed)
  await p.getByLabel("Connection type").selectOption("straight");
  for (let attempt=0; attempt<10; attempt++) {
@@ -57,6 +61,14 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
    if (flowJson?.edges?.[0]?.type==="straight") break;
  }
  check(flowJson?.edges?.[0]?.type==="straight","edge style not saved: "+flowJson?.edges?.[0]?.type);
+ await p.getByLabel("Arrowheads").selectOption("both");
+ for (let attempt=0; attempt<10; attempt++) {
+   await p.waitForTimeout(400);
+   flowJson=JSON.parse((await api("read_note",{id:note.id})).content.split("```flow")[1].split("```")[0]);
+   if (flowJson?.edges?.[0]?.data?.arrow==="both") break;
+ }
+ check(flowJson?.edges?.[0]?.data?.arrow==="both","arrowheads not saved: "+flowJson?.edges?.[0]?.data?.arrow);
+ check(await p.locator(".react-flow__handle").count()>=6,"additional connection handles missing");
  // reload persistence
  await p.reload({waitUntil:"networkidle"}); await p.waitForTimeout(1500);
  await p.getByText("Drawings",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(1000);
