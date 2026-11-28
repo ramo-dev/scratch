@@ -8,6 +8,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   const note=await api("create_note",{targetFolder:null}); await api("save_note",{id:note.id,content:"# Canvas host\n\ntext\n"});
   const b=await launchChromium();
   const p=await b.newPage({viewport:{width:1500,height:950}});
+  p.on("dialog", (dialog) => void dialog.accept());
   const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
   await p.goto(BASE,{waitUntil:"networkidle"}); await p.waitForTimeout(1500);
   // sidebar toggle exists, canvases mode
@@ -70,6 +71,12 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
   // switch canvases mode
   await p.getByRole("tab",{name:"Canvases"}).click(); await p.waitForTimeout(600);
   check(await p.getByText("System map",{exact:false}).count()>=1,"canvas list missing after reload");
+  // remove the shared reference without undo
+  await p.getByRole("tab",{name:"Notes"}).click(); await p.waitForTimeout(500);
+  await p.getByText("Canvas host",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(700);
+  await p.getByLabel("Remove canvas reference").click(); await p.waitForTimeout(800);
+  md=(await api("read_note",{id:note.id})).content;
+  check(!/:::canvas/.test(md),"canvas reference remove did not update markdown");
   await b.close(); await api("delete_note",{id:note.id}).catch(()=>{});
   for(const c of await api("list_canvases")) await api("delete_canvas",{id:c.id}).catch(()=>{});
   if(fails.length||errors.length){console.error("CANVAS TEST FAILED:\n- "+[...fails,...errors].join("\n- "));process.exit(1);}

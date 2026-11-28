@@ -10,7 +10,7 @@ import { NodeViewWrapper, NodeViewContent } from "@tiptap/react";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { SUPPORTED_LANGUAGES } from "./lowlight";
 import { MermaidRenderer } from "./MermaidRenderer";
-import { ChevronDownIcon, PencilIcon, EyeIcon } from "../icons";
+import { ChevronDownIcon, PencilIcon, EyeIcon, TrashIcon } from "../icons";
 import { CodeCopyButton } from "../ui";
 import type { DrawingLanguage } from "../../lib/drawings";
 
@@ -38,10 +38,12 @@ export function CodeBlockView({
   const [canvasMounted, setCanvasMounted] = useState(false);
   const codeContent = node.textContent;
   const saveTimerRef = useRef<number | null>(null);
+  const deletedRef = useRef(false);
 
   /** Debounced write-back of the live scene into this code block. */
   const handleCanvasChange = useCallback(
     (json: string) => {
+      if (deletedRef.current) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = window.setTimeout(() => {
         const pos = getPos();
@@ -66,6 +68,19 @@ export function CodeBlockView({
     },
     [],
   );
+
+  const removeCanvasBlock = useCallback(() => {
+    deletedRef.current = true;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    const current = editor.state.doc.nodeAt(pos);
+    if (!current) return;
+    editor.view.dispatch(
+      editor.state.tr.delete(pos, pos + current.nodeSize),
+    );
+    editor.chain().focus().run();
+  }, [editor, getPos]);
 
   // Inline canvases are heavy; mount only when they approach the viewport.
   useEffect(() => {
@@ -156,9 +171,39 @@ export function CodeBlockView({
       >
         <div
           ref={drawingHostRef}
-          className="drawing-live my-1 overflow-hidden rounded-lg border border-border bg-bg"
+          className="drawing-live group relative my-1 overflow-hidden rounded-lg border border-border bg-bg"
           style={{ height: language === "excalidraw" ? 420 : 360 }}
         >
+          <div className="pointer-events-none absolute right-1.5 top-1.5 z-20">
+            <button
+              type="button"
+              aria-label={
+                language === "excalidraw"
+                  ? "Remove drawing"
+                  : "Remove diagram"
+              }
+              title={
+                language === "excalidraw"
+                  ? "Remove drawing from note"
+                  : "Remove diagram from note"
+              }
+              onClick={() => {
+                if (
+                  window.confirm(
+                    language === "excalidraw"
+                      ? "Remove this drawing from the note?"
+                      : "Remove this diagram from the note?",
+                  )
+                ) {
+                  removeCanvasBlock();
+                }
+              }}
+              className="pointer-events-auto flex h-7 items-center gap-1 rounded-md border border-border bg-bg-secondary/95 px-2 text-2xs font-medium text-text-muted shadow-sm backdrop-blur transition-colors hover:border-danger/40 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <TrashIcon className="h-3.5 w-3.5 stroke-[1.7]" />
+              Remove
+            </button>
+          </div>
           {canvasMounted ? (
             <Suspense
               fallback={

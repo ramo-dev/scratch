@@ -145,7 +145,9 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   fenced code blocks (`excalidraw`, `flow`) containing editable JSON, so they stay portable and
   round-trip through markdown. The block renders the **live Excalidraw/React Flow canvas inline**
   (no preview or edit dialog); edits debounce back into that fence, and each block is an
-  individual canvas. Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
+  individual canvas. Every drawing/diagram block has a **Remove** control (top-right of the
+  live canvas) that deletes the whole fence from the note; shared canvas reference cards have the
+  same remove action. Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
   are self-hosted under `public/excalidraw-assets/` (no CDN or account dependency).
 - Canvas theming: Excalidraw's primary/selected/brand colours map to `--color-accent` (so theme
   tokens/custom accent retheme its toolbar instead of the upstream violet), its canvas background

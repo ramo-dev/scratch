@@ -6,6 +6,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  const note=await api("create_note",{targetFolder:null}); await api("save_note",{id:note.id,content:"# Drawings\n\nintro\n\n"});
  const b=await launchChromium();
  const p=await b.newPage({viewport:{width:1500,height:950}});
+ p.on("dialog", (dialog) => void dialog.accept());
  const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
  const requests=[]; p.on("request",r=>requests.push(r.url()));
  await p.goto(BASE,{waitUntil:"networkidle"}); await p.waitForTimeout(1500);
@@ -50,6 +51,14 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  check(options.some(t=>/Drawing/.test(t||"")),"slash drawing missing");
  check(options.some(t=>/Diagram/.test(t||"")),"slash diagram missing");
  await p.keyboard.press("Escape");
+ // explicit remove controls — no undo required
+ await p.getByLabel("Remove drawing").first().click(); await p.waitForTimeout(1200);
+ md=(await api("read_note",{id:note.id})).content;
+ check(!/```excalidraw/.test(md),"drawing remove did not update markdown");
+ await p.getByLabel("Remove diagram").first().click(); await p.waitForTimeout(1200);
+ md=(await api("read_note",{id:note.id})).content;
+ check(!/```flow/.test(md),"diagram remove did not update markdown");
+ check(!/Remove drawing|Remove diagram/.test(await p.locator("body").innerText()),"remove controls left behind");
   await b.close(); await api("delete_note",{id:note.id}).catch(()=>{});
  console.log(JSON.stringify({fails,errors:errors.slice(0,5),excalLoaded,externalFonts:externalFonts.slice(0,3),options:options.slice(0,5),mdSample:md.slice(0,80)},null,1));
  if(fails.length||errors.length){console.error("DRAW TEST FAILED:\n- "+[...fails,...errors].join("\n- "));process.exit(1);}

@@ -4,10 +4,10 @@ import type { ReactNodeViewProps } from "@tiptap/react";
 import { useCanvases } from "../../context/CanvasesContext";
 import * as canvasService from "../../services/canvases";
 import { excalidrawPreviewUri } from "../../lib/drawings";
-import { SwatchIcon, WorkflowIcon } from "../icons";
+import { SwatchIcon, TrashIcon, WorkflowIcon } from "../icons";
 import type { CanvasDocument } from "../../types/note";
 
-export function CanvasEmbedView({ node }: ReactNodeViewProps) {
+export function CanvasEmbedView({ node, editor, getPos }: ReactNodeViewProps) {
   const { openCanvas } = useCanvases();
   const id = String(node.attrs.id ?? "");
   const [canvas, setCanvas] = useState<CanvasDocument | null>(null);
@@ -79,6 +79,27 @@ export function CanvasEmbedView({ node }: ReactNodeViewProps) {
             Open canvas
           </button>
         )}
+        <button
+          type="button"
+          aria-label="Remove canvas reference"
+          title="Remove canvas reference from note"
+          className="rounded-md border border-border p-1.5 text-text-muted transition-colors hover:border-danger/40 hover:text-danger"
+          onClick={() => {
+            if (!window.confirm("Remove this canvas reference from the note?")) {
+              return;
+            }
+            const pos = getPos();
+            if (typeof pos !== "number") return;
+            const current = editor.state.doc.nodeAt(pos);
+            if (!current) return;
+            editor.view.dispatch(
+              editor.state.tr.delete(pos, pos + current.nodeSize),
+            );
+            editor.chain().focus().run();
+          }}
+        >
+          <TrashIcon className="h-3.5 w-3.5 stroke-[1.7]" />
+        </button>
       </div>
     </NodeViewWrapper>
   );
