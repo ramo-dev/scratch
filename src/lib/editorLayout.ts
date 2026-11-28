@@ -52,6 +52,8 @@ export const FORMAT_BAR_ITEMS: LayoutItem[] = [
   { id: "align-center", label: "Align centre", match: /^Align Centre/ },
   { id: "align-right", label: "Align right", match: /^Align Right/ },
   { id: "align-justify", label: "Justify", match: /^Justify/ },
+  { id: "drawing", label: "Drawing", match: /^(Insert )?Drawing/ },
+  { id: "flow", label: "Diagram", match: /^(Insert )?(Flow )?Diagram/ },
 ];
 
 /** Selection (floating) toolbar items. */
@@ -100,6 +102,8 @@ export const SLASH_ITEMS: LayoutItem[] = [
   { id: "embed", label: "Embed" },
   { id: "table", label: "Table" },
   { id: "wikilink", label: "Wikilink" },
+  { id: "drawing", label: "Drawing" },
+  { id: "flow", label: "Diagram" },
 ];
 
 export type ToolCategory = "Text" | "Headings" | "Blocks" | "Insert" | "Align";
@@ -116,6 +120,7 @@ export const TOOL_CATEGORY: Record<string, ToolCategory> = {
   image: "Insert", embed: "Insert", callout: "Insert", table: "Insert",
   "align-left": "Align", "align-center": "Align",
   "align-right": "Align", "align-justify": "Align",
+  drawing: "Insert", flow: "Insert",
   mermaid: "Insert", text: "Blocks",
   "callout-note": "Insert", "callout-tip": "Insert",
   "callout-warning": "Insert", "callout-danger": "Insert",

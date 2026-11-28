@@ -83,6 +83,8 @@ export const SUPPORTED_LANGUAGES = [
   { value: "ruby", label: "Ruby" },
   { value: "php", label: "PHP" },
   { value: "diff", label: "Diff" },
+  { value: "excalidraw", label: "Excalidraw drawing" },
+  { value: "flow", label: "Flow diagram" },
   { value: "dockerfile", label: "Dockerfile" },
   { value: "mermaid", label: "Mermaid" },
 ];

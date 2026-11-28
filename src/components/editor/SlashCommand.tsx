@@ -25,9 +25,11 @@ import {
   TableIcon,
   BracketsIcon,
   WorkflowIcon,
+  PencilIcon,
 } from "../icons";
 import { SlashCommandList, type SlashCommandListRef } from "./SlashCommandList";
 import { getEditorLayout, sectionOrder } from "../../lib/editorLayout";
+import { makeExcalidrawJson, makeFlowJson } from "../../lib/drawings";
 
 export interface SlashCommandItem {
   id: string;
@@ -264,6 +266,42 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
     aliases: ["link", "note", "wikilink", "[["],
     command: (editor) => {
       editor.chain().focus().insertContent("[[").run();
+    },
+  },
+  {
+    id: "drawing",
+    title: "Drawing",
+    description: "Excalidraw sketch canvas for prototypes and architectures",
+    icon: <PencilIcon />,
+    aliases: ["excalidraw", "sketch", "draw", "canvas", "whiteboard"],
+    command: (editor) => {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "codeBlock",
+          attrs: { language: "excalidraw" },
+          content: [{ type: "text", text: makeExcalidrawJson() }],
+        })
+        .run();
+    },
+  },
+  {
+    id: "flow",
+    title: "Diagram",
+    description: "Node-and-edge architecture diagram",
+    icon: <WorkflowIcon />,
+    aliases: ["flow", "architecture", "react flow", "system", "nodes", "diagram"],
+    command: (editor) => {
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "codeBlock",
+          attrs: { language: "flow" },
+          content: [{ type: "text", text: makeFlowJson() }],
+        })
+        .run();
     },
   },
 ];

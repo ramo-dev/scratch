@@ -44,6 +44,7 @@ export CARGO_HOME=$PWD/.cargo-home
 - `index.html` is served `Cache-Control: no-cache` and hashed `/assets/*` are immutable, so a
   rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
 - Toolbar/slash/selection tool customisation + keyboard reorder: `node scripts/smoke-tools.cjs`.
+- Drawings/diagrams insert/edit/reload: `node scripts/smoke-drawing.cjs`.
 - Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
   `scratch-server` on `:8793` (rebuild `dist/` first).
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
@@ -73,6 +74,8 @@ standard markdown:
 | task list | `- [ ]` / `- [x]` (rendered with the shadcn `Checkbox` node view; `/task` or the Task List button) |
 | comment annotation | `<mark data-comment-id="…" data-comment-color="#f2c94c" data-comment="URI-encoded markdown">text</mark>` (see `extensions/Comment.ts`) |
 | alignment | raw HTML `<p style="text-align: center;">…</p>` (left is plain) |
+| Excalidraw drawing | fenced ` ```excalidraw ` JSON (Excalidraw scene + cached `scratchPreview` SVG) |
+| flow diagram | fenced ` ```flow ` JSON (`{ nodes, edges }`, React Flow) |
 | mermaid diagram | standard fenced block ` ```mermaid ` (rendered theme-aware via `beautiful-mermaid`; bare diagrams pasted from the clipboard are auto-wrapped) |
 
 Keep the `@tiptap/*` package versions aligned (they are all `^3.35.0`). A mismatched
@@ -128,6 +131,13 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
   and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
   tables with a header row.
+- Drawings: use Insert → **Drawing** / **Diagram** or `/drawing` / `/flow`. Drawings are
+  fenced code blocks (`excalidraw`, `flow`) containing editable JSON, so they stay portable and
+  round-trip through markdown; each block is an individual canvas and a note can contain several.
+  Previews render from a cached SVG (Excalidraw) or a generated static SVG (flow). Editing opens a
+  lazy-loaded full-screen editor (Excalidraw or React Flow) and saving rewrites only that fence.
+  Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets are self-hosted
+  under `public/excalidraw-assets/` (no CDN or account dependency).
 - Toolbars: the settings icon at the right end of the toolbar opens **Customize tools** — a grouped
   popover (Text / Headings / Blocks / Insert / Align) with icons and markers for the current surface.
   Click a tile to add/remove (drag it to the toolbar for a position, drag a toolbar tool onto the

@@ -48,11 +48,6 @@ export const SlashCommandList = forwardRef<
     [],
   );
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   const hidden = new Set(layout.slash.hidden);
   const hiddenCount = hidden.size;
   const order = sectionOrder(layout, "slash");

@@ -31,6 +31,7 @@ import {
   AlignCenterIcon,
   AlignRightIcon,
   AlignJustifyIcon,
+  PencilIcon,
 } from "../icons";
 
 const cls = "w-4 h-4 stroke-[1.7]";
@@ -75,6 +76,8 @@ const ICONS: Record<string, ReactNode> = {
   "align-center": <AlignCenterIcon className={cls} />,
   "align-right": <AlignRightIcon className={cls} />,
   "align-justify": <AlignJustifyIcon className={cls} />,
+  drawing: <PencilIcon className={cls} />,
+  flow: <WorkflowIcon className={cls} />,
 };
 
 export function toolIcon(id: string): ReactNode {

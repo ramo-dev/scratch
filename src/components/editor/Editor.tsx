@@ -48,6 +48,7 @@ import {
   normalizeOptionalMarkColor,
 } from "../../lib/markColors";
 import { isMermaidDiagram } from "../../lib/mermaid";
+import { makeExcalidrawJson, makeFlowJson } from "../../lib/drawings";
 import {
   BUBBLE_ITEMS,
   applyFormatBarLayout,
@@ -171,6 +172,8 @@ import {
   AlignCenterIcon,
   AlignRightIcon,
   AlignJustifyIcon,
+  PencilIcon,
+  WorkflowIcon,
 } from "../icons";
 import "./editor-extras.css";
 
@@ -1230,6 +1233,18 @@ function FormatBar({
         title="Justify"
       >
         <AlignJustifyIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => window.dispatchEvent(new Event("insert-drawing-block"))}
+        title="Insert Drawing"
+      >
+        <PencilIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => window.dispatchEvent(new Event("insert-flow-block"))}
+        title="Insert Diagram"
+      >
+        <WorkflowIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
       <button
         type="button"
@@ -2616,6 +2631,31 @@ export function Editor({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editor]);
+
+  useEffect(() => {
+    const insertDrawing = (language: "excalidraw" | "flow") => {
+      if (!editor) return;
+      const text =
+        language === "excalidraw" ? makeExcalidrawJson() : makeFlowJson();
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: "codeBlock",
+          attrs: { language },
+          content: [{ type: "text", text }],
+        })
+        .run();
+    };
+    const onDrawing = () => insertDrawing("excalidraw");
+    const onFlow = () => insertDrawing("flow");
+    window.addEventListener("insert-drawing-block", onDrawing);
+    window.addEventListener("insert-flow-block", onFlow);
+    return () => {
+      window.removeEventListener("insert-drawing-block", onDrawing);
+      window.removeEventListener("insert-flow-block", onFlow);
+    };
   }, [editor]);
 
   useEffect(() => {
