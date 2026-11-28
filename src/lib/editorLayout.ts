@@ -197,6 +197,7 @@ export function applyFormatBarLayout(
   const hidden = new Set(layout.toolbar.hidden);
   const position = new Map(itemOrder.map((id, index) => [id, index]));
 
+  installFormatBarDrag(container);
   const children = Array.from(container.children) as HTMLElement[];
   const custom = hasCustomOrder(layout);
 
@@ -247,6 +248,9 @@ export function applyFormatBarLayout(
     const order = position.get(id) ?? 999;
     child.style.order = String(order);
     child.style.display = hidden.has(id) ? "none" : "";
+    child.dataset.toolId = id;
+    child.draggable = !hidden.has(id);
+    child.style.cursor = "grab";
     previousOrder = order;
   }
 }
@@ -257,4 +261,57 @@ function hasCustomOrder(layout: EditorLayout): boolean {
     layout.toolbar.hidden.length > 0 ||
     layout.toolbar.order.some((id, index) => defaults[index] !== id)
   );
+}
+
+
+function installFormatBarDrag(container: HTMLElement): void {
+  if (container.dataset.dragReady === "true") return;
+  container.dataset.dragReady = "true";
+  let draggedId: string | null = null;
+
+  container.addEventListener("dragstart", (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-tool-id]",
+    );
+    draggedId = target?.dataset.toolId ?? null;
+    if (!draggedId) return;
+    event.dataTransfer?.setData("text/plain", draggedId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    target?.style.setProperty("opacity", "0.45");
+  });
+
+  container.addEventListener("dragend", () => {
+    draggedId = null;
+    container.querySelectorAll<HTMLElement>("[data-tool-id]").forEach((el) => {
+      el.style.removeProperty("opacity");
+    });
+  });
+
+  container.addEventListener("dragover", (event) => {
+    if (!draggedId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  });
+
+  container.addEventListener("drop", (event) => {
+    if (!draggedId) return;
+    event.preventDefault();
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-tool-id]",
+    );
+    const targetId = target?.dataset.toolId;
+    if (!targetId || targetId === draggedId) return;
+    const layout = getEditorLayout();
+    const order = [...layout.toolbar.order];
+    const from = order.indexOf(draggedId);
+    const to = order.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    order.splice(from, 1);
+    order.splice(to, 0, draggedId);
+    window.dispatchEvent(
+      new CustomEvent("editor-layout-order", {
+        detail: { section: "toolbar", order },
+      }),
+    );
+  });
 }
