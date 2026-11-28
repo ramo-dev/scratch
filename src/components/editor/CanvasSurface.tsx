@@ -718,6 +718,7 @@ function FlowSurface({
             zoomable
             ariaLabel="Diagram minimap"
             className="scratch-minimap"
+            style={{ width: 140, height: 96 }}
           />
         </ReactFlow>
       </div>

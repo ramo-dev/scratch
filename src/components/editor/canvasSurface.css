@@ -104,10 +104,13 @@
 
 /* Minimap uses the same theme tokens as the canvas. */
 .react-flow__minimap.scratch-minimap {
-  background: var(--color-bg-secondary);
+  width: 140px !important;
+  height: 96px !important;
+  background: color-mix(in srgb, var(--color-bg-secondary) 92%, transparent);
   border: 1px solid var(--color-border);
   border-radius: 6px;
   overflow: hidden;
+  opacity: 0.9;
 }
 
 .react-flow__minimap.scratch-minimap .react-flow__minimap-mask {
