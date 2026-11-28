@@ -58,6 +58,7 @@ export function ToolbarButton({
       )}
       tabIndex={-1}
       aria-label={title}
+      aria-pressed={isActive ? true : undefined}
       {...props}
     >
       {children}

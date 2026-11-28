@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { getSettings, updateSettings } from "../services/notes";
-import { setToolDragData, getToolDragData, hasToolDrag } from "./toolDrag";
+import {
+  announce,
+  getToolDragData,
+  hasToolDrag,
+  setToolDragData,
+} from "./toolDrag";
 
 /** Sections of the editor chrome whose items can be reordered/hidden. */
 export type LayoutSection = "toolbar" | "bubble" | "slash";
@@ -43,6 +48,10 @@ export const FORMAT_BAR_ITEMS: LayoutItem[] = [
   { id: "embed", label: "Embed", match: /^Embed Video/ },
   { id: "callout", label: "Callout", match: /^Insert Callout/ },
   { id: "table", label: "Table", match: /^Insert Table/ },
+  { id: "align-left", label: "Align left", match: /^Align Left/ },
+  { id: "align-center", label: "Align centre", match: /^Align Centre/ },
+  { id: "align-right", label: "Align right", match: /^Align Right/ },
+  { id: "align-justify", label: "Justify", match: /^Justify/ },
 ];
 
 /** Selection (floating) toolbar items. */
@@ -50,11 +59,22 @@ export const BUBBLE_ITEMS: LayoutItem[] = [
   { id: "bold", label: "Bold" },
   { id: "italic", label: "Italic" },
   { id: "underline", label: "Underline" },
+  { id: "strike", label: "Strikethrough" },
   { id: "highlight", label: "Highlight" },
+  { id: "text-color", label: "Text colour" },
+  { id: "link", label: "Link" },
+  { id: "h1", label: "Heading 1" },
   { id: "comment", label: "Comment" },
   { id: "font-decrease", label: "Decrease font size" },
   { id: "font-increase", label: "Increase font size" },
 ];
+
+/** Tools that ship outside a surface until the user adds them. */
+export const DEFAULT_HIDDEN: Record<LayoutSection, string[]> = {
+  toolbar: ["align-left", "align-center", "align-right", "align-justify"],
+  bubble: ["comment", "font-decrease", "font-increase"],
+  slash: [],
+};
 
 /** Slash-menu commands. */
 export const SLASH_ITEMS: LayoutItem[] = [
@@ -82,6 +102,39 @@ export const SLASH_ITEMS: LayoutItem[] = [
   { id: "wikilink", label: "Wikilink" },
 ];
 
+export type ToolCategory = "Text" | "Headings" | "Blocks" | "Insert" | "Align";
+
+export const TOOL_CATEGORY: Record<string, ToolCategory> = {
+  bold: "Text", italic: "Text", underline: "Text", strike: "Text",
+  highlight: "Text", comment: "Text", "text-color": "Text",
+  "font-decrease": "Text", "font-increase": "Text",
+  superscript: "Text", subscript: "Text", link: "Text", wikilink: "Text",
+  h1: "Headings", h2: "Headings", h3: "Headings", h4: "Headings",
+  "bullet-list": "Blocks", "numbered-list": "Blocks", "task-list": "Blocks",
+  blockquote: "Blocks", "inline-code": "Blocks", "code-block": "Blocks",
+  "block-math": "Blocks", "horizontal-rule": "Blocks",
+  image: "Insert", embed: "Insert", callout: "Insert", table: "Insert",
+  "align-left": "Align", "align-center": "Align",
+  "align-right": "Align", "align-justify": "Align",
+  mermaid: "Insert", text: "Blocks",
+  "callout-note": "Insert", "callout-tip": "Insert",
+  "callout-warning": "Insert", "callout-danger": "Insert",
+};
+
+export function categoryOf(id: string): ToolCategory {
+  return TOOL_CATEGORY[id] ?? "Text";
+}
+
+export interface EditorColors {
+  highlight: string;
+  text: string;
+}
+
+export const DEFAULT_LAST_COLORS: EditorColors = {
+  highlight: "#f2c94c",
+  text: "#e8590c",
+};
+
 export const SECTION_ITEMS: Record<LayoutSection, LayoutItem[]> = {
   toolbar: FORMAT_BAR_ITEMS,
   bubble: BUBBLE_ITEMS,
@@ -103,12 +156,14 @@ export interface EditorLayout {
   toolbar: SectionLayout;
   bubble: SectionLayout;
   slash: SectionLayout;
+  /** Last-used colours so split tools apply them without opening a palette. */
+  colors: EditorColors;
 }
 
 function defaultSection(section: LayoutSection): SectionLayout {
   return {
     order: SECTION_ITEMS[section].map((item) => item.id),
-    hidden: [],
+    hidden: [...DEFAULT_HIDDEN[section]],
   };
 }
 
@@ -117,6 +172,7 @@ export function defaultEditorLayout(): EditorLayout {
     toolbar: defaultSection("toolbar"),
     bubble: defaultSection("bubble"),
     slash: defaultSection("slash"),
+    colors: { ...DEFAULT_LAST_COLORS },
   };
 }
 
@@ -137,16 +193,25 @@ function normalizeSection(
   for (const item of SECTION_ITEMS[section]) {
     if (!seen.has(item.id)) order.push(item.id);
   }
-  const hidden = (raw?.hidden ?? []).filter((id) => known.has(id));
+  const hidden = (raw?.hidden ?? DEFAULT_HIDDEN[section]).filter((id) =>
+    known.has(id),
+  );
   return { order, hidden };
 }
 
 export function normalizeEditorLayout(raw: unknown): EditorLayout {
   const source = (raw ?? {}) as Partial<Record<LayoutSection, Partial<SectionLayout>>>;
+  const rawColors = (raw as { colors?: Partial<EditorColors> } | null)?.colors;
+  const hex = (value: unknown, fallback: string) =>
+    typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   return {
     toolbar: normalizeSection("toolbar", source.toolbar),
     bubble: normalizeSection("bubble", source.bubble),
     slash: normalizeSection("slash", source.slash),
+    colors: {
+      highlight: hex(rawColors?.highlight, DEFAULT_LAST_COLORS.highlight),
+      text: hex(rawColors?.text, DEFAULT_LAST_COLORS.text),
+    },
   };
 }
 
@@ -202,10 +267,36 @@ export function applyFormatBarLayout(
   installFormatBarDrag(container);
   const children = Array.from(container.children) as HTMLElement[];
   const custom = hasCustomOrder(layout);
+  const beforeRects = new Map<string, DOMRect>();
+  for (const child of children) {
+    const id = child.dataset.toolId;
+    if (id) beforeRects.set(id, child.getBoundingClientRect());
+  }
 
   if (!custom) {
-    // Restore the authored DOM order and separators untouched.
+    // Restore the authored DOM order and separators untouched, but still tag
+    // each tool so drag, keyboard navigation and the layout popover work.
     for (const child of children) {
+      if (child.hasAttribute("data-layout-control")) continue;
+      const button = child.matches("button") ? child : child.querySelector("button");
+      const label = (
+        button?.getAttribute("aria-label") ??
+        button?.getAttribute("title") ??
+        button?.textContent ??
+        ""
+      ).trim();
+      const item = FORMAT_BAR_ITEMS.find((candidate) =>
+        candidate.match ? candidate.match.test(label) : false,
+      );
+      if (item) {
+        child.dataset.toolId = item.id;
+        const isHidden = hidden.has(item.id);
+        child.draggable = !isHidden;
+        child.style.cursor = isHidden ? "" : "grab";
+        child.style.order = "";
+        child.style.display = isHidden ? "none" : "";
+        continue;
+      }
       child.style.order = "";
       child.style.display = "";
     }
@@ -263,53 +354,15 @@ export function applyFormatBarLayout(
 }
 
 function hasCustomOrder(layout: EditorLayout): boolean {
-  const defaults = defaultEditorLayout().toolbar.order;
+  const defaults = defaultEditorLayout();
+  const defaultHidden = new Set(DEFAULT_HIDDEN.toolbar);
+  const hiddenDiff =
+    layout.toolbar.hidden.length !== defaultHidden.size ||
+    layout.toolbar.hidden.some((id) => !defaultHidden.has(id));
   return (
-    layout.toolbar.hidden.length > 0 ||
-    layout.toolbar.order.some((id, index) => defaults[index] !== id)
+    hiddenDiff ||
+    layout.toolbar.order.some((id, index) => defaults.toolbar.order[index] !== id)
   );
-}
-
-
-function installFormatBarDrag(container: HTMLElement): void {
-  if (container.dataset.dragReady === "true") return;
-  container.dataset.dragReady = "true";
-  let draggedId: string | null = null;
-
-  container.addEventListener("dragstart", (event) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-tool-id]",
-    );
-    draggedId = target?.dataset.toolId ?? null;
-    if (!draggedId) return;
-    setToolDragData(event.dataTransfer, { section: "toolbar", id: draggedId });
-    target?.style.setProperty("opacity", "0.45");
-  });
-
-  container.addEventListener("dragend", () => {
-    draggedId = null;
-    container.querySelectorAll<HTMLElement>("[data-tool-id]").forEach((el) => {
-      el.style.removeProperty("opacity");
-    });
-  });
-
-  container.addEventListener("dragover", (event) => {
-    if (!hasToolDrag(event.dataTransfer)) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-  });
-
-  container.addEventListener("drop", (event) => {
-    const payload = getToolDragData(event.dataTransfer);
-    if (!payload) return;
-    event.preventDefault();
-    const target = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-tool-id]",
-    );
-    const targetId = target?.dataset.toolId;
-    if (targetId === payload.id) return;
-    moveTool("toolbar", payload.id, targetId ?? null);
-  });
 }
 
 
@@ -355,5 +408,184 @@ export function setToolHidden(
   void persistEditorLayout({
     ...layout,
     [section]: { ...layout[section], hidden: [...hidden] },
+  });
+}
+
+/** Remember the colour applied from a split tool palette. */
+export function rememberLastColor(
+  kind: keyof EditorColors,
+  value: string,
+): void {
+  const layout = getEditorLayout();
+  if (layout.colors[kind] === value) return;
+  void persistEditorLayout({
+    ...layout,
+    colors: { ...layout.colors, [kind]: value },
+  });
+}
+
+function focusTool(container: HTMLElement, id: string): void {
+  const child = container.querySelector<HTMLElement>(`[data-tool-id="${id}"]`);
+  const button = child?.matches("button") ? child : child?.querySelector("button");
+  button?.focus();
+}
+
+function toolIds(container: HTMLElement): string[] {
+  // Use the saved order (visual order) rather than DOM order, so keyboard
+  // navigation and Alt+arrow moves match what the user sees.
+  return getEditorLayout().toolbar.order.filter((id) => {
+    const el = container.querySelector<HTMLElement>(`[data-tool-id="${id}"]`);
+    return !!el && getComputedStyle(el).display !== "none";
+  });
+}
+
+function installFormatBarDrag(container: HTMLElement): void {
+  if (container.dataset.dragReady === "true") return;
+  container.dataset.dragReady = "true";
+  container.setAttribute("role", "toolbar");
+  container.setAttribute("aria-label", "Formatting toolbar");
+  container.setAttribute("tabindex", "0");
+
+  let draggedId: string | null = null;
+
+  const clearMarkers = () => {
+    container.classList.remove("tool-drop-end");
+    container
+      .querySelectorAll(".tool-drop-before, .tool-drop-after")
+      .forEach((el) =>
+        el.classList.remove("tool-drop-before", "tool-drop-after"),
+      );
+  };
+
+  container.addEventListener("dragstart", (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-tool-id]",
+    );
+    draggedId = target?.dataset.toolId ?? null;
+    if (!draggedId) return;
+    setToolDragData(event.dataTransfer, { section: "toolbar", id: draggedId });
+    target?.style.setProperty("opacity", "0.45");
+    container.classList.add("toolbar-dragging");
+  });
+
+  container.addEventListener("dragend", () => {
+    draggedId = null;
+    clearMarkers();
+    container.classList.remove("toolbar-dragging");
+    container.querySelectorAll<HTMLElement>("[data-tool-id]").forEach((el) => {
+      el.style.removeProperty("opacity");
+    });
+  });
+
+  container.addEventListener("dragover", (event) => {
+    if (!hasToolDrag(event.dataTransfer)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    clearMarkers();
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-tool-id]",
+    );
+    if (target && target.dataset.toolId !== draggedId) {
+      const rect = target.getBoundingClientRect();
+      target.classList.add(
+        event.clientX < rect.left + rect.width / 2
+          ? "tool-drop-before"
+          : "tool-drop-after",
+      );
+    } else if (!target) {
+      container.classList.add("tool-drop-end");
+    }
+  });
+
+  container.addEventListener("dragleave", (event) => {
+    if (event.relatedTarget && container.contains(event.relatedTarget as Node)) {
+      return;
+    }
+    clearMarkers();
+  });
+
+  container.addEventListener("drop", (event) => {
+    const payload = getToolDragData(event.dataTransfer);
+    if (!payload) return;
+    event.preventDefault();
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-tool-id]",
+    );
+    const after = target?.classList.contains("tool-drop-after");
+    clearMarkers();
+    container.classList.remove("toolbar-dragging");
+    if (target?.dataset.toolId === payload.id) return;
+    let beforeId = target?.dataset.toolId ?? null;
+    if (after && beforeId) {
+      const order = getEditorLayout().toolbar.order;
+      const next = order.slice(order.indexOf(beforeId) + 1).find((id) => {
+        const el = container.querySelector<HTMLElement>(`[data-tool-id="${id}"]`);
+        return el && getComputedStyle(el).display !== "none";
+      });
+      beforeId = next ?? null;
+    }
+    moveTool("toolbar", payload.id, beforeId);
+    const item = SECTION_ITEMS.toolbar.find((tool) => tool.id === payload.id);
+    announce(`${item?.label ?? "Tool"} moved in toolbar`);
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => focusTool(container, payload.id)),
+    );
+  });
+
+  container.addEventListener("keydown", (event) => {
+    const buttons = toolIds(container);
+    if (buttons.length === 0) return;
+    const active = document.activeElement as HTMLElement | null;
+    const focusedChild = active?.closest<HTMLElement>("[data-tool-id]");
+    const currentId = focusedChild?.dataset.toolId;
+    const index = currentId ? buttons.indexOf(currentId) : -1;
+
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      if (event.altKey) {
+        if (!currentId) return;
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        const nextIndex = index + direction;
+        if (nextIndex < 0 || nextIndex >= buttons.length) return;
+        const beforeId =
+          direction > 0
+            ? buttons[nextIndex + 1] ?? null
+            : buttons[nextIndex];
+        moveTool("toolbar", currentId, beforeId);
+        const item = SECTION_ITEMS.toolbar.find((tool) => tool.id === currentId);
+        announce(
+          `${item?.label ?? "Tool"} moved ${direction > 0 ? "right" : "left"}`,
+        );
+        window.requestAnimationFrame(() =>
+          window.requestAnimationFrame(() => focusTool(container, currentId)),
+        );
+        return;
+      }
+      const next =
+        event.key === "ArrowRight"
+          ? buttons[Math.min(index + 1, buttons.length - 1)]
+          : buttons[Math.max(index - 1, 0)];
+      focusTool(container, next);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      focusTool(container, buttons[0]);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusTool(container, buttons[buttons.length - 1]);
+    }
+  });
+
+  container.addEventListener("focusin", () => {
+    if (container.contains(document.activeElement)) return;
+    const first = toolIds(container)[0];
+    if (first) focusTool(container, first);
+  });
+
+  container.addEventListener("focus", (event) => {
+    if (event.target !== container) return;
+    const first = toolIds(container)[0];
+    if (first) focusTool(container, first);
   });
 }

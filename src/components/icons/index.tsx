@@ -1777,3 +1777,39 @@ export function ReplaceAllIcon({ className = "w-4.5 h-4.5" }: IconProps) {
     </svg>
   );
 }
+
+function AlignIcon({
+  className = "w-4.5 h-4.5",
+  lines,
+}: IconProps & { lines: number[] }) {
+  return (
+    <svg
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+    >
+      {lines.map((x, index) => (
+        <path key={index} d={`M${x} ${5 + index * 4.5}h${20 - x * 2}`} />
+      ))}
+    </svg>
+  );
+}
+
+export function AlignLeftIcon({ className }: IconProps) {
+  return <AlignIcon className={className} lines={[3, 3, 3, 3]} />;
+}
+
+export function AlignCenterIcon({ className }: IconProps) {
+  return <AlignIcon className={className} lines={[5, 3, 5, 3]} />;
+}
+
+export function AlignRightIcon({ className }: IconProps) {
+  return <AlignIcon className={className} lines={[8, 8, 8, 8]} />;
+}
+
+export function AlignJustifyIcon({ className }: IconProps) {
+  return <AlignIcon className={className} lines={[3, 3, 3, 3]} />;
+}

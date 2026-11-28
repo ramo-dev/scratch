@@ -15,6 +15,8 @@ import {
 } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
+import TextAlign from "@tiptap/extension-text-align";
+import { AlignedParagraph } from "./AlignedParagraph";
 import Placeholder from "@tiptap/extension-placeholder";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
@@ -47,8 +49,11 @@ import {
 } from "../../lib/markColors";
 import { isMermaidDiagram } from "../../lib/mermaid";
 import {
+  BUBBLE_ITEMS,
   applyFormatBarLayout,
+  rememberLastColor,
   sectionOrder,
+  setToolHidden,
   useEditorLayout,
 } from "../../lib/editorLayout";
 import {
@@ -112,7 +117,7 @@ import { EditorWidthHandles } from "./EditorWidthHandle";
 import { ScratchBlockMath, normalizeBlockMath } from "./MathExtensions";
 import { cn } from "../../lib/utils";
 import { plainTextFromMarkdown } from "../../lib/plainText";
-import { Button, IconButton, ToolbarButton, Tooltip } from "../ui";
+import { Button, Checkbox, IconButton, ToolbarButton, Tooltip } from "../ui";
 import * as notesService from "../../services/notes";
 import { downloadPdf, downloadMarkdown } from "../../services/pdf";
 import type { Settings } from "../../types/note";
@@ -160,6 +165,11 @@ import {
   FolderPlusIcon,
   XIcon,
   SettingsIcon,
+  ChevronDownIcon,
+  AlignLeftIcon,
+  AlignCenterIcon,
+  AlignRightIcon,
+  AlignJustifyIcon,
 } from "../icons";
 import "./editor-extras.css";
 
@@ -863,16 +873,41 @@ function FormatBar({
       >
         <StrikethroughIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
-      <ToolbarButton
-        onClick={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          onHighlight({ x: rect.left, y: rect.bottom });
-        }}
-        isActive={editor.isActive("highlight")}
-        title={`Highlight colour (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}H toggles)`}
-      >
-        <HighlightIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-      </ToolbarButton>
+      <div className="flex items-center" data-split="highlight">
+        <ToolbarButton
+          onClick={() => {
+            if (editor.isActive("highlight")) {
+              editor.chain().focus().unsetMark("highlight").run();
+            } else if (editorLayout.colors.highlight === "#f2c94c") {
+              editor.chain().focus().toggleHighlight().run();
+            } else {
+              editor.chain().focus().setMark("highlight", { color: editorLayout.colors.highlight }).run();
+            }
+          }}
+          isActive={editor.isActive("highlight")}
+          title={`Highlight (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}H) — applies last colour`}
+        >
+          <span className="relative flex items-center justify-center">
+            <HighlightIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+            <span
+              className="absolute -bottom-0.5 h-[3px] w-3 rounded-full"
+              style={{ backgroundColor: editorLayout.colors.highlight }}
+            />
+          </span>
+        </ToolbarButton>
+        <button
+          type="button"
+          aria-label="Choose highlight colour"
+          title="Choose highlight colour"
+          className="flex h-7 w-4 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-muted hover:text-text"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            onHighlight({ x: rect.left, y: rect.bottom });
+          }}
+        >
+          <ChevronDownIcon className="w-3 h-3 stroke-[1.8]" />
+        </button>
+      </div>
 
       <ToolbarButton
         onClick={onAddComment}
@@ -881,25 +916,33 @@ function FormatBar({
       >
         <CommentIcon className="w-4.5 h-4.5 stroke-[1.5]" />
       </ToolbarButton>
-      <DropdownMenu.Root open={colorMenuOpen} onOpenChange={setColorMenuOpen}>
-        <Tooltip content="Text Colour">
-          <DropdownMenu.Trigger asChild>
-            <ToolbarButton
-              isActive={editor.isActive("textStyle")}
-              aria-label="Text Colour"
-            >
-              <span className="relative flex items-center justify-center">
-                <TextColorIcon className="w-4.5 h-4.5 stroke-[1.5]" />
-                <span
-                  className="absolute -bottom-0.5 h-[3px] w-3 rounded-full"
-                  style={{
-                    backgroundColor: activeColor ?? "var(--color-text-muted)",
-                  }}
-                />
-              </span>
-            </ToolbarButton>
-          </DropdownMenu.Trigger>
-        </Tooltip>
+      <div className="flex items-center" data-split="text-color">
+        <ToolbarButton
+          onClick={() => mergeTextStyleAttrs(editor, { color: editorLayout.colors.text })}
+          isActive={editor.isActive("textStyle")}
+          aria-label="Text Colour"
+          title="Text colour — applies last colour"
+        >
+          <span className="relative flex items-center justify-center">
+            <TextColorIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+            <span
+              className="absolute -bottom-0.5 h-[3px] w-3 rounded-full"
+              style={{ backgroundColor: activeColor ?? editorLayout.colors.text }}
+            />
+          </span>
+        </ToolbarButton>
+        <DropdownMenu.Root open={colorMenuOpen} onOpenChange={setColorMenuOpen}>
+          <Tooltip content="Choose text colour">
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                aria-label="Choose text colour"
+                className="flex h-7 w-4 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-muted hover:text-text"
+              >
+                <ChevronDownIcon className="w-3 h-3 stroke-[1.8]" />
+              </button>
+            </DropdownMenu.Trigger>
+          </Tooltip>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
             className="p-2 bg-bg border border-border rounded-md shadow-lg z-50"
@@ -920,6 +963,7 @@ function FormatBar({
                     style={{ backgroundColor: color.value }}
                     onClick={() => {
                       mergeTextStyleAttrs(editor, { color: color.value });
+                      rememberLastColor("text", color.value);
                       setColorMenuOpen(false);
                     }}
                   />
@@ -935,7 +979,8 @@ function FormatBar({
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+        </DropdownMenu.Root>
+      </div>
       <ToolbarButton
         onClick={onFontSizeDecrease}
         title={`Decrease font size (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}},)`}
@@ -1157,6 +1202,34 @@ function FormatBar({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().setTextAlign("left").run()}
+        isActive={editor.isActive({ textAlign: "left" })}
+        title="Align Left"
+      >
+        <AlignLeftIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().setTextAlign("center").run()}
+        isActive={editor.isActive({ textAlign: "center" })}
+        title="Align Centre"
+      >
+        <AlignCenterIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().setTextAlign("right").run()}
+        isActive={editor.isActive({ textAlign: "right" })}
+        title="Align Right"
+      >
+        <AlignRightIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
+      <ToolbarButton
+        onClick={() => editor.chain().focus().setTextAlign("justify").run()}
+        isActive={editor.isActive({ textAlign: "justify" })}
+        title="Justify"
+      >
+        <AlignJustifyIcon className="w-4.5 h-4.5 stroke-[1.5]" />
+      </ToolbarButton>
       <button
         type="button"
         data-layout-control
@@ -1260,6 +1333,9 @@ export function Editor({
   const notesCtx = useOptionalNotes();
   const bubbleLayout = useEditorLayout();
   const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+  const [bubblePanel, setBubblePanel] = useState<"more" | "text-color" | null>(
+    null,
+  );
 
   const currentNote = previewMode
     ? previewMode.content !== null
@@ -1532,6 +1608,7 @@ export function Editor({
       if (color) chain.setMark("highlight", { color });
       else chain.setMark("highlight");
       chain.run();
+      if (color) rememberLastColor("highlight", color);
       setHighlightPopover(null);
     },
     [highlightPopover],
@@ -2085,7 +2162,10 @@ export function Editor({
   const editor = useEditor({
     textDirection,
     extensions: [
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
+      AlignedParagraph,
       StarterKit.configure({
+        paragraph: false,
         heading: {
           levels: [1, 2, 3, 4, 5, 6],
         },
@@ -2525,6 +2605,17 @@ export function Editor({
   }, [searchQuery, editor, findMatches, updateSearchDecorations]);
 
   // Handle clicks on wikilinks and external links
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (!document.querySelector('.tool-popover.relative')) return;
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
+      editor?.commands.setTextSelection(editor.state.selection.to);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editor]);
+
   useEffect(() => {
     const openLayout = () => setLayoutDialogOpen(true);
     window.addEventListener("open-editor-layout", openLayout);
@@ -3871,38 +3962,70 @@ export function Editor({
                       !current.isActive("code") &&
                       !current.isActive("frontmatter")
                     }
-                    className="flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-lg"
+                    className="tool-popover relative flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-lg"
                   >
                     {sectionOrder(bubbleLayout, "bubble").map((id) => {
-                      const buttonClass = cn(
-                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted",
-                      );
+                      const buttonClass =
+                        "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+                      const activeClass = (active: boolean) =>
+                        cn(buttonClass, active && "text-accent");
                       switch (id) {
                         case "bold":
                           return (
-                            <button key="bold" type="button" aria-label="Bold" className={cn(buttonClass, editor.isActive("bold") && "text-accent")} onClick={() => editor.chain().focus().toggleBold().run()}>
+                            <button key="bold" type="button" aria-label="Bold" aria-pressed={editor.isActive("bold")} className={activeClass(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}>
                               <BoldIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "italic":
                           return (
-                            <button key="italic" type="button" aria-label="Italic" className={cn(buttonClass, editor.isActive("italic") && "text-accent")} onClick={() => editor.chain().focus().toggleItalic().run()}>
+                            <button key="italic" type="button" aria-label="Italic" aria-pressed={editor.isActive("italic")} className={activeClass(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}>
                               <ItalicIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "underline":
                           return (
-                            <button key="underline" type="button" aria-label="Underline" className={cn(buttonClass, editor.isActive("underline") && "text-accent")} onClick={() => editor.chain().focus().toggleUnderline().run()}>
+                            <button key="underline" type="button" aria-label="Underline" aria-pressed={editor.isActive("underline")} className={activeClass(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}>
                               <UnderlineIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "strike":
+                          return (
+                            <button key="strike" type="button" aria-label="Strikethrough" aria-pressed={editor.isActive("strike")} className={activeClass(editor.isActive("strike"))} onClick={() => editor.chain().focus().toggleStrike().run()}>
+                              <StrikethroughIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "highlight":
                           return (
-                            <button key="highlight" type="button" aria-label="Highlight colour" className={cn(buttonClass, editor.isActive("highlight") && "text-accent")} onClick={() => {
-                              const coords = editor.view.coordsAtPos(editor.state.selection.from);
-                              openHighlightPopoverRef.current?.({ x: coords.left, y: coords.bottom });
+                            <button key="highlight" type="button" aria-label="Highlight" title={`Highlight ${editor.isActive("highlight") ? "off" : "with last colour"}`} aria-pressed={editor.isActive("highlight")} className={activeClass(editor.isActive("highlight"))} onClick={() => {
+                              if (editor.isActive("highlight")) editor.chain().focus().unsetMark("highlight").run();
+                              else if (bubbleLayout.colors.highlight === "#f2c94c") editor.chain().focus().toggleHighlight().run();
+                              else editor.chain().focus().setMark("highlight", { color: bubbleLayout.colors.highlight }).run();
                             }}>
-                              <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
+                              <span className="relative">
+                                <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
+                                <span className="absolute -bottom-1 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full" style={{ backgroundColor: bubbleLayout.colors.highlight }} />
+                              </span>
+                            </button>
+                          );
+                        case "text-color":
+                          return (
+                            <button key="text-color" type="button" aria-label="Text colour" aria-expanded={bubblePanel === "text-color"} className={activeClass(editor.isActive("textStyle"))} onClick={() => setBubblePanel((value) => value === "text-color" ? null : "text-color")}>
+                              <span className="relative">
+                                <TextColorIcon className="w-4 h-4 stroke-[1.7]" />
+                                <span className="absolute -bottom-1 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full" style={{ backgroundColor: editor.getAttributes("textStyle").color ?? bubbleLayout.colors.text }} />
+                              </span>
+                            </button>
+                          );
+                        case "link":
+                          return (
+                            <button key="link" type="button" aria-label="Link" className={activeClass(editor.isActive("link"))} onClick={() => handleAddLink()}>
+                              <LinkIcon className="w-4 h-4 stroke-[1.7]" />
+                            </button>
+                          );
+                        case "h1":
+                          return (
+                            <button key="h1" type="button" aria-label="Heading 1" aria-pressed={editor.isActive("heading", { level: 1 })} className={cn(buttonClass, "text-[11px] font-semibold", editor.isActive("heading", { level: 1 }) && "text-accent")} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
+                              H1
                             </button>
                           );
                         case "comment":
@@ -3928,6 +4051,95 @@ export function Editor({
                           return null;
                       }
                     })}
+                    <button
+                      type="button"
+                      aria-label="More formatting tools"
+                      aria-expanded={bubblePanel === "more"}
+                      className="flex h-7 items-center rounded px-1.5 text-xs font-medium text-text-muted transition-colors hover:bg-bg-muted hover:text-text"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() =>
+                        setBubblePanel((value) => (value === "more" ? null : "more"))
+                      }
+                    >
+                      More
+                    </button>
+                    {bubblePanel === "text-color" && (
+                      <div className="tool-popover absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-border bg-bg p-2 shadow-xl">
+                        <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-text-muted">
+                          Text colour
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {TEXT_COLORS.map((color) => (
+                            <button
+                              key={color.value}
+                              type="button"
+                              aria-label={color.name}
+                              className="h-6 w-6 rounded border border-border transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              style={{ backgroundColor: color.value }}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                mergeTextStyleAttrs(editor, { color: color.value });
+                                rememberLastColor("text", color.value);
+                                setBubblePanel(null);
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          className="mt-2 flex w-full items-center gap-1 rounded px-1 py-1 text-xs text-text-muted hover:bg-bg-muted"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            mergeTextStyleAttrs(editor, { color: null });
+                            setBubblePanel(null);
+                          }}
+                        >
+                          <XIcon className="w-3.5 h-3.5" /> Remove colour
+                        </button>
+                      </div>
+                    )}
+                    {bubblePanel === "more" && (
+                      <div className="tool-popover absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-border bg-bg p-2 shadow-xl">
+                        <div className="mb-1 flex items-center justify-between">
+                          <div className="text-2xs font-medium uppercase tracking-wide text-text-muted">
+                            Selection tools
+                          </div>
+                          <button
+                            type="button"
+                            className="rounded px-1.5 py-0.5 text-xs text-text-muted hover:bg-bg-muted hover:text-text"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => setBubblePanel(null)}
+                          >
+                            Done
+                          </button>
+                        </div>
+                        {BUBBLE_ITEMS.map((item) => {
+                          const shown = !bubbleLayout.bubble.hidden.includes(item.id);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              role="checkbox"
+                              aria-checked={shown}
+                              aria-label={`${shown ? "Remove" : "Add"} ${item.label}`}
+                              className="flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1 text-left text-xs text-text hover:bg-bg-muted"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() =>
+                                setToolHidden("bubble", item.id, shown)
+                              }
+                            >
+                              <Checkbox
+                                checked={shown}
+                                tabIndex={-1}
+                                onCheckedChange={() => undefined}
+                                className="pointer-events-none"
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </BubbleMenu>
                 )}
               </div>

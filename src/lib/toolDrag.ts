@@ -45,3 +45,22 @@ export function hasToolDrag(dataTransfer: DataTransfer | null): boolean {
     Array.from(dataTransfer.types ?? []).includes(TOOL_DRAG_MIME)
   );
 }
+
+
+let liveRegion: HTMLDivElement | null = null;
+
+/** Announce a drag/reorder change to screen readers. */
+export function announce(message: string): void {
+  if (typeof document === "undefined") return;
+  if (!liveRegion) {
+    liveRegion = document.createElement("div");
+    liveRegion.setAttribute("role", "status");
+    liveRegion.setAttribute("aria-live", "polite");
+    liveRegion.className = "sr-only";
+    document.body.appendChild(liveRegion);
+  }
+  liveRegion.textContent = "";
+  window.setTimeout(() => {
+    if (liveRegion) liveRegion.textContent = message;
+  }, 30);
+}

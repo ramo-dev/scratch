@@ -27,6 +27,10 @@ import {
   TextColorIcon,
   UnderlineIcon,
   WorkflowIcon,
+  AlignLeftIcon,
+  AlignCenterIcon,
+  AlignRightIcon,
+  AlignJustifyIcon,
 } from "../icons";
 
 const cls = "w-4 h-4 stroke-[1.7]";
@@ -67,6 +71,10 @@ const ICONS: Record<string, ReactNode> = {
   table: <TableIcon className={cls} />,
   mermaid: <WorkflowIcon className={cls} />,
   text: <PilcrowIcon className={cls} />,
+  "align-left": <AlignLeftIcon className={cls} />,
+  "align-center": <AlignCenterIcon className={cls} />,
+  "align-right": <AlignRightIcon className={cls} />,
+  "align-justify": <AlignJustifyIcon className={cls} />,
 };
 
 export function toolIcon(id: string): ReactNode {

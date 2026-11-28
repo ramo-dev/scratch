@@ -57,6 +57,8 @@ async function clickTitle(page, pattern) {
 
   // New note; the title line is selected on creation, so typing renames it.
   await page.getByRole("button", { name: /New Note/i }).first().click();
+  const newNoteItem = page.getByRole("menuitem", { name: /^New Note/ });
+  if (await newNoteItem.count()) await newNoteItem.first().click();
   await page.waitForSelector(".ProseMirror", { timeout: 10000 });
   await page.waitForTimeout(500);
   await page.keyboard.type("Format smoke");
@@ -68,8 +70,8 @@ async function clickTitle(page, pattern) {
   await clickTitle(page, /^Underline/);
   await page.keyboard.press("Enter");
 
-  // Highlight (default yellow via the palette popover)
-  await clickTitle(page, /^Highlight colour/);
+  // Highlight (default yellow via the palette popover on the split chevron)
+  await page.getByLabel("Choose highlight colour").click();
   await page.getByLabel("Yellow highlight").click();
   await page.keyboard.type("highlighted");
   // Clear the stored highlight so the next block is not highlighted.
@@ -77,11 +79,11 @@ async function clickTitle(page, pattern) {
   await page.keyboard.press("Enter");
 
   // Text colour (Red, then reset)
-  await page.getByLabel("Text Colour").click();
+  await page.getByLabel("Choose text colour").click();
   await page.getByLabel("Red", { exact: true }).click();
   await page.keyboard.type("red text");
   await page.keyboard.press("Enter");
-  await page.getByLabel("Text Colour").click();
+  await page.getByLabel("Choose text colour").click();
   await page.getByText("Reset colour").click();
   await page.keyboard.press("Enter");
 

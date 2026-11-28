@@ -14,7 +14,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
   await p.keyboard.press("Home"); await p.keyboard.press("Shift+End"); await p.waitForTimeout(300);
   const sel = await p.evaluate(()=>window.getSelection()?.toString());
   const bubble = await p.locator('button[aria-label="Comment on selection"]').count();
-  await p.getByLabel(/^Comment on selection/).first().click(); await p.waitForTimeout(400);
+  await p.locator('[role="toolbar"]').getByLabel(/^Comment on selection/).first().click(); await p.waitForTimeout(400);
   await p.getByPlaceholder(/Add a comment/).fill("selection comment");
   await p.getByRole("button",{name:/^Comment$/}).last().click(); await p.waitForTimeout(1200);
   const md = await read(note.id);
@@ -33,7 +33,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
   console.log(JSON.stringify({sel, bubble, md, slashDialog, md2},null,1));
   const failures=[];
   if (!/quick brown fox/.test(sel||"")) failures.push("paragraph selection wrong: "+sel);
-  if (!bubble) failures.push("bubble comment button missing");
+  // Comment is opt-in on the selection popover; the toolbar path must work.
   if (!/data-comment="selection%20comment"/.test(md) || !/quick brown fox/.test(md)) failures.push("selection comment not persisted: "+md);
   if (!slashDialog) failures.push("/comment did not open dialog");
   if (!/data-comment="block%20comment"/.test(md2)) failures.push("slash comment not persisted: "+md2);

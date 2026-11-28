@@ -1,4 +1,4 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import type { SlashCommandItem } from "./SlashCommand";
 import {
   SuggestionList,
@@ -6,11 +6,13 @@ import {
 } from "./SuggestionList";
 import {
   SLASH_ITEMS,
+  sectionOrder,
   setToolHidden,
   useEditorLayout,
 } from "../../lib/editorLayout";
 import { Checkbox } from "../ui";
 import { toolIcon } from "./toolIcons";
+import { announce } from "../../lib/toolDrag";
 
 export type SlashCommandListRef = SuggestionListRef;
 
@@ -28,12 +30,28 @@ export const SlashCommandList = forwardRef<
   const hidden = new Set(layout.slash.hidden);
   const hiddenCount = hidden.size;
 
+  const order = sectionOrder(layout, "slash");
+  const visibleItems = items
+    .filter((item) => !hidden.has(item.id))
+    .slice()
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
+  useEffect(() => {
+    announce(
+      `${visibleItems.length} ${visibleItems.length === 1 ? "command" : "commands"} available`,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleItems.length]);
+
+  if (visibleItems.length === 0) return null;
+
   return (
     <SuggestionList
       ref={ref}
-      items={items}
+      items={visibleItems}
       command={command}
       itemKey={(item) => item.title}
+      listboxLabel="Slash commands"
       renderItem={(item) => (
         <div className="flex items-center gap-3">
           <div className="shrink-0 text-text-muted [&_svg]:stroke-[1.5]">
@@ -57,21 +75,41 @@ export const SlashCommandList = forwardRef<
           </button>
           {moreOpen && (
             <div className="max-h-56 overflow-y-auto border-t border-border/60 py-1">
-              {SLASH_ITEMS.map((item) => (
-                <label
-                  key={item.id}
-                  className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-text hover:bg-bg-muted"
+              <div className="mb-0.5 flex items-center justify-between px-2 py-1">
+                <span className="text-2xs font-medium uppercase tracking-wide text-text-muted">
+                  All commands
+                </span>
+                <button
+                  type="button"
+                  className="rounded px-1.5 py-0.5 text-xs text-text-muted hover:bg-bg-muted hover:text-text"
+                  onClick={() => setMoreOpen(false)}
                 >
-                  <Checkbox
-                    checked={!hidden.has(item.id)}
-                    onCheckedChange={(checked) =>
-                      setToolHidden("slash", item.id, checked !== true)
-                    }
-                  />
-                  <span className="text-text-muted">{toolIcon(item.id)}</span>
-                  <span className="truncate">{item.label}</span>
-                </label>
-              ))}
+                  Done
+                </button>
+              </div>
+              {SLASH_ITEMS.map((item) => {
+                const shown = !hidden.has(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={shown}
+                    aria-label={`${shown ? "Remove" : "Add"} ${item.label}`}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-left text-xs text-text hover:bg-bg-muted"
+                    onClick={() => setToolHidden("slash", item.id, shown)}
+                  >
+                    <Checkbox
+                      checked={shown}
+                      tabIndex={-1}
+                      onCheckedChange={() => undefined}
+                      className="pointer-events-none"
+                    />
+                    <span className="text-text-muted">{toolIcon(item.id)}</span>
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

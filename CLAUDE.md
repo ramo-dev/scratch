@@ -43,6 +43,7 @@ export CARGO_HOME=$PWD/.cargo-home
 - Smoke test the deployment: `node scripts/smoke-web.cjs` (uses Playwright + headless Chromium).
 - `index.html` is served `Cache-Control: no-cache` and hashed `/assets/*` are immutable, so a
   rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
+- Toolbar/slash/selection tool customisation + keyboard reorder: `node scripts/smoke-tools.cjs`.
 - Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
   `scratch-server` on `:8793` (rebuild `dist/` first).
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
@@ -71,6 +72,7 @@ standard markdown:
 | callout | `:::callout {type="info|tip|warning|danger" title="…"}` … `:::` |
 | task list | `- [ ]` / `- [x]` (rendered with the shadcn `Checkbox` node view; `/task` or the Task List button) |
 | comment annotation | `<mark data-comment-id="…" data-comment-color="#f2c94c" data-comment="URI-encoded markdown">text</mark>` (see `extensions/Comment.ts`) |
+| alignment | raw HTML `<p style="text-align: center;">…</p>` (left is plain) |
 | mermaid diagram | standard fenced block ` ```mermaid ` (rendered theme-aware via `beautiful-mermaid`; bare diagrams pasted from the clipboard are auto-wrapped) |
 
 Keep the `@tiptap/*` package versions aligned (they are all `^3.35.0`). A mismatched
@@ -119,15 +121,28 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
   and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
   tables with a header row.
-- Toolbars: the settings icon at the right end of the formatting toolbar (or Appearance's old card
-  entry point, now removed) opens **Toolbars & slash menu**, which reorders/hides the formatting
-  toolbar, the selection bubble menu and slash commands. Layouts persist in `settings.editorLayout` (opaque JSON
-  in the web backend, mirrored in the desktop settings struct); toolbar ordering uses CSS `order`
-  on matched DOM buttons so no per-item JSX registry is needed. `src/lib/editorLayout.ts` owns
-  defaults, normalisation and the live store.
+- Toolbars: the settings icon at the right end of the toolbar opens **Customize tools** — a grouped
+  popover (Text / Headings / Blocks / Insert / Align) with icons and markers for the current surface.
+  Click a tile to add/remove (drag it to the toolbar for a position, drag a toolbar tool onto the
+  popover to remove), Esc/outside click closes it. Tab memberships are independent and persist in
+  `settings.editorLayout` (opaque JSON on both backends). Toolbar tools reorder by dragging in place
+  (insertion marker + dimmed item), and keyboard users get roving focus plus Alt+←/→ reorders that
+  are announced. New tools added by a release appear at the end of saved layouts.
+- Split colour tools: Highlight and Text colour each have a main button (applies the last-used colour,
+  shown as an indicator bar) and a chevron that opens the swatch palette; the last-used highlight and
+  text colours persist in `settings.editorLayout.colors`. Alignment tools are available in the popover
+  and start outside the toolbar (`DEFAULT_HIDDEN`) so adding them is discoverable.
+- Selection popover: shows bold, italic, underline, strikethrough, highlight, text colour, link and H1
+  by default; **More** opens an in-popover list to add/remove tools live (Comment and font sizes are
+  opt-in). Tools keep the selection, Esc collapses it and hides the popover.
+- Slash menu: listbox with filtered results, active option and result-count announcements; **More
+  tools** expands an icon checklist with per-command add/remove and a **Done** button, and the list
+  updates live. It closes when nothing matches.
 - Workspace title: hover the sidebar header and click the pencil to rename the workspace; it
   persists as `settings.workspaceName` and sits before the focused-folder breadcrumb.
 - Dialog overlays use a dark translucent scrim (`bg-black/70`) so light theme no longer washes out.
+- Motion: tool popovers/menus fade+scale in ~140ms and tiles/reorders animate only opacity/transform;
+  `prefers-reduced-motion` disables the movement. Drag markers are inset accent rules, not layout shifts.
 - Folder focus: clicking a folder row focuses it (subtle inset accent ring, breadcrumb in the
   sidebar header); when a note inside the folder is selected the selection owns the accent so the
   two highlights never overlap. and expands it; the chevron collapses/expands without changing focus. New notes
@@ -137,8 +152,10 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   transition); clicking copies `[Heading](#slug)` and flips the glyph to a check. Internal `#slug`
   markdown links smooth-scroll to the matching heading and flash it. The ids/classes are DOM
   decorations only (built from heading text, duplicates get `-1`, `-2`), never written to markdown.
-- Highlights: the toolbar/bubble highlight button opens a palette popover (five colours, hex
-  field, native picker). The default yellow keeps portable `==text==`; other colours serialize as
+- Highlights: the toolbar split tool has a main button that applies the last-used colour (indicator
+  bar under the icon) and a chevron that opens the palette popover (five colours, hex field, native
+  picker); the selection popover's highlight button applies the last-used colour directly. The
+  default yellow keeps portable `==text==`; other colours serialize as
   `<mark data-highlight-color="#rrggbb">text</mark>`. Opening the palette with the caret inside an
   existing highlight targets that whole run so it can be recoloured or removed.
 - Mermaid: ` ```mermaid ` code blocks render an SVG preview with an Edit/Preview toggle (the copy
@@ -147,8 +164,9 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   inserts an empty block whose pasted content renders automatically.
 - Slash commands trigger after whitespace anywhere in a line (not only at line start), so `… /note`
   and `… /comment` work inline; paths like `https://` do not trigger the menu.
-- Comments: select text → floating bubble menu → **Comment** (also the toolbar button, `Mod+Alt+M`,
-  or `/comment` for the current block). The popover composes markdown with a preview toggle and a
+- Comments: select text → floating bubble menu → **More** → enable **Comment** (it is opt-in in the
+  selection popover) → Comment, or use the toolbar button (always available), `Mod+Alt+M`, or
+  `/comment` for the current block. The popover composes markdown with a preview toggle and a
   **highlight colour** row (five presets + hex field + native picker); each annotation keeps its own
   colour so different comments are distinguishable. A comment always covers whole words: a caret
   snaps to the word under it and a selection expands its edges to word boundaries. The yellow

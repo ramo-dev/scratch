@@ -17,7 +17,7 @@ const breadcrumb=async(p)=>p.evaluate(()=>{const btn=Array.from(document.querySe
   // 1. focus folder by clicking its name
   await p.getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(600);
   const afterFocus=await breadcrumb(p);
-  const highlighted=await p.evaluate(()=>!!Array.from(document.querySelectorAll('[data-folder-tree] div[role="button"]')).find(r=>r.className.includes("ring-accent/35")));
+  const highlighted=await p.evaluate(()=>!!Array.from(document.querySelectorAll('[data-folder-tree] div[role="button"]')).find(r=>r.className.includes("ring-accent/30")));
   const archNoteVisible=await p.getByText("Arch note",{exact:false}).count();
 
   // 2. new note lands in focused folder

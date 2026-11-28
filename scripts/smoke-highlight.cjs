@@ -24,7 +24,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
   await p.keyboard.press("Shift+ArrowRight"); await p.keyboard.press("Shift+ArrowRight");
   await p.waitForTimeout(200);
   const selected = await p.evaluate(()=>window.getSelection()?.toString());
-  await p.getByLabel(/^Highlight colour/).first().click(); await p.waitForTimeout(500);
+  await p.getByLabel("Choose highlight colour").first().click(); await p.waitForTimeout(500);
   const popover = await p.getByRole("dialog",{name:"Highlight colour"}).count();
   await p.screenshot({path:".build/highlight-popover.png"});
   await p.getByLabel("Green highlight").click(); await p.waitForTimeout(1100);
@@ -39,7 +39,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
 
   // remove highlight again via popover
   await p.locator(".ProseMirror mark[data-highlight-color]").first().click(); await p.waitForTimeout(200);
-  await p.getByLabel(/^Highlight colour/).first().click(); await p.waitForTimeout(400);
+  await p.getByLabel("Choose highlight colour").first().click(); await p.waitForTimeout(400);
   await p.getByRole("button",{name:/Remove/}).click(); await p.waitForTimeout(900);
   const removedMd = await read(note.id);
 
@@ -49,12 +49,10 @@ const read=async(id)=>(await api("read_note",{id})).content;
   for (let i=0;i<11;i++) await p.keyboard.press("ArrowRight");
   for (let i=0;i<5;i++) await p.keyboard.press("Shift+ArrowRight");
   await p.waitForTimeout(300);
-  const bubbleBtn = p.locator('button[aria-label="Highlight colour"]');
+  const bubbleBtn = p.locator('button[aria-label="Highlight"]');
   const bubbleCount = await bubbleBtn.count();
-  await bubbleBtn.last().click(); await p.waitForTimeout(400);
-  const bubblePopover = await p.getByRole("dialog",{name:"Highlight colour"}).count();
-  await p.getByLabel("Blue highlight").click(); await p.waitForTimeout(1000);
-  const blueMd = await read(note.id);
+  await bubbleBtn.last().click(); await p.waitForTimeout(1000);
+  const bubbleMd = await read(note.id);
 
   // shortcut still toggles the default yellow highlight
   await p.locator(".ProseMirror p",{hasText:"delta"}).first().click(); await p.waitForTimeout(200);
@@ -65,7 +63,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
 
   await b.close();
   await api("delete_note",{id:note.id}).catch(()=>{});
-  console.log(JSON.stringify({portable,selected,popover,greenMd,greenDom,afterReload,removedMd,bubbleCount,bubblePopover,blueMd,shortcutMd,errors},null,1));
+  console.log(JSON.stringify({portable,selected,popover,greenMd,greenDom,afterReload,removedMd,bubbleCount,bubbleMd,shortcutMd,errors},null,1));
   const failures=[];
   if (portable.find(m=>m.text==="portable")?.color!==null) failures.push("plain ==highlight== lost");
   if (!/mark data-highlight-color="#6fcf97">beta</.test(greenMd)) failures.push("green coloured highlight markdown wrong: "+greenMd);
@@ -74,8 +72,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
   if (/data-highlight-color=/.test(removedMd)) failures.push("highlight not removed: "+removedMd);
   if (!popover) failures.push("toolbar popover did not open");
   if (!bubbleCount) failures.push("bubble highlight button missing");
-  if (!bubblePopover) failures.push("bubble popover did not open");
-  if (!/data-highlight-color="#7aa7f5">gamma</.test(blueMd)) failures.push("bubble blue highlight not saved: "+blueMd);
+  if (!/data-highlight-color="#6fcf97">gamma</.test(bubbleMd)) failures.push("bubble last-used highlight not saved: "+bubbleMd);
   if (!/==delta==/.test(shortcutMd)) failures.push("shortcut default highlight missing: "+shortcutMd);
   if (errors.length) failures.push("console errors: "+errors.slice(0,2).join(" | "));
   if (failures.length){console.error("HIGHLIGHT PALETTE FAILED:\n- "+failures.join("\n- "));process.exit(1);}

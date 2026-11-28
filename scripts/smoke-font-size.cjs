@@ -45,7 +45,7 @@ const read=async(id)=>(await api("read_note",{id})).content;
 
   // colour + size combo on gamma
   await selectWord("gamma");
-  await p.getByLabel("Text Colour").click(); await p.waitForTimeout(300);
+  await p.getByLabel("Choose text colour").click(); await p.waitForTimeout(300);
   await p.getByLabel("Red",{exact:true}).click(); await p.waitForTimeout(500);
   await p.getByLabel(/^Increase font size/).first().click(); await p.waitForTimeout(900);
   const md2=await read(note.id);
@@ -61,9 +61,17 @@ const read=async(id)=>(await api("read_note",{id})).content;
   await p.keyboard.press("Control+Shift+."); await p.waitForTimeout(900);
   const md4=await read(note.id);
 
-  // bubble menu increase on alpha
+  // bubble menu increase on alpha (font tools are opt-in via the More panel)
   await selectWord("alpha");
-  await p.waitForSelector('button[aria-label="Increase font size"]');
+  await p.waitForTimeout(500);
+  await p.getByRole("button",{name:"More formatting tools"}).click(); await p.waitForTimeout(300);
+  const incRow = p.locator('.tool-popover.relative [role="checkbox"][aria-label$="Increase font size"]').last();
+  if ((await incRow.getAttribute("aria-checked")) !== "true") await incRow.click();
+  await p.waitForTimeout(300);
+  const doneBtn = p.locator('.tool-popover.relative').getByRole("button",{name:"Done"});
+  if (await doneBtn.count()) await doneBtn.first().click();
+  await p.waitForTimeout(500);
+  await p.waitForSelector('button[aria-label="Increase font size"]', { timeout: 5000 });
   await p.locator('button[aria-label="Increase font size"]').last().click(); await p.waitForTimeout(900);
   const md5=await read(note.id);
 

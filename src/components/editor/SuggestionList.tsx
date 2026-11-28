@@ -20,6 +20,7 @@ interface SuggestionListProps<T> {
   footer?: ReactNode;
   emptyText?: string;
   width?: string;
+  listboxLabel?: string;
 }
 
 function SuggestionListInner<T>(
@@ -31,6 +32,7 @@ function SuggestionListInner<T>(
     footer,
     emptyText = "No results",
     width = "w-64",
+    listboxLabel = "Suggestions",
   }: SuggestionListProps<T>,
   ref: React.ForwardedRef<SuggestionListRef>,
 ) {
@@ -84,8 +86,10 @@ function SuggestionListInner<T>(
   return (
     <div
       ref={listRef}
+      role="listbox"
+      aria-label={listboxLabel}
       className={cn(
-        "bg-bg border border-border rounded-lg shadow-lg p-1.5 max-h-80 overflow-y-auto animate-slide-down flex flex-col gap-0.5",
+        "tool-popover bg-bg border border-border rounded-lg shadow-lg p-1.5 max-h-80 overflow-y-auto flex flex-col gap-0.5",
         width,
       )}
     >
@@ -93,7 +97,8 @@ function SuggestionListInner<T>(
         <div
           key={itemKey(item)}
           data-index={index}
-          role="button"
+          role="option"
+          aria-selected={selectedIndex === index}
           tabIndex={-1}
           onClick={() => command(item)}
           className={cn(
