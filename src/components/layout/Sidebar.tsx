@@ -12,6 +12,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useNotes } from "../../context/NotesContext";
+import { useTheme } from "../../context/ThemeContext";
 import { NoteList } from "../notes/NoteList";
 import { Footer } from "./Footer";
 import { IconButton, Input } from "../ui";
@@ -22,6 +23,7 @@ import {
   SearchOffIcon,
   AddNoteIcon,
   FolderPlusIcon,
+  PencilIcon,
   NoteIcon,
 } from "../icons";
 import { mod, shift, isMac, isWindows } from "../../lib/platform";
@@ -85,7 +87,10 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     focusedFolder,
     setFocusedFolder,
   } = useNotes();
+  const { workspaceName, setWorkspaceName } = useTheme();
   const [searchOpen, setSearchOpen] = useState(false);
+  const [editingWorkspace, setEditingWorkspace] = useState(false);
+  const [workspaceDraft, setWorkspaceDraft] = useState("");
   const [inputValue, setInputValue] = useState(searchQuery);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
@@ -378,30 +383,68 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       <RootDropTarget
         className={`flex items-center justify-between pl-4 pr-3 pb-2 border-b border-border shrink-0${isWindows ? " pt-2" : ""}`}
       >
-        <div className="flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setFocusedFolder("")}
-            title={
-              focusedFolder
-                ? "All notes (click to leave this folder)"
-                : "All notes"
-            }
-            className="flex min-w-0 items-center gap-1 rounded px-0.5 text-left transition-colors hover:text-text"
-          >
-            <span className="font-medium text-base">Notes</span>
-            {focusedFolder && (
-              <>
-                <span className="text-text-muted/50">/</span>
-                <span
-                  className="max-w-32 truncate text-sm text-text-muted"
-                  title={focusedFolder}
-                >
-                  {focusedFolder}
-                </span>
-              </>
-            )}
-          </button>
+        <div className="group/workspace flex min-w-0 items-center gap-1">
+          {editingWorkspace ? (
+            <Input
+              autoFocus
+              value={workspaceDraft}
+              onChange={(event) => setWorkspaceDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  void setWorkspaceName(workspaceDraft);
+                  setEditingWorkspace(false);
+                } else if (event.key === "Escape") {
+                  setEditingWorkspace(false);
+                }
+              }}
+              onBlur={() => {
+                void setWorkspaceName(workspaceDraft);
+                setEditingWorkspace(false);
+              }}
+              className="h-7 w-32 px-1.5 text-sm"
+              aria-label="Workspace name"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setFocusedFolder("")}
+              title={
+                focusedFolder
+                  ? "All notes (click to leave this folder)"
+                  : "All notes"
+              }
+              className="flex min-w-0 items-center gap-1 rounded px-0.5 text-left transition-colors hover:text-text"
+            >
+              <span className="max-w-36 truncate font-medium text-base">
+                {workspaceName || "Notes"}
+              </span>
+              {focusedFolder && (
+                <>
+                  <span className="text-text-muted/50">/</span>
+                  <span
+                    className="max-w-32 truncate text-sm text-text-muted"
+                    title={focusedFolder}
+                  >
+                    {focusedFolder}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+          {!editingWorkspace && (
+            <IconButton
+              variant="ghost"
+              aria-label="Rename workspace"
+              title="Rename workspace"
+              className="opacity-0 transition-opacity group-hover/workspace:opacity-100"
+              onClick={() => {
+                setWorkspaceDraft(workspaceName || "Notes");
+                setEditingWorkspace(true);
+              }}
+            >
+              <PencilIcon className="w-3.5 h-3.5 stroke-[1.7]" />
+            </IconButton>
+          )}
           <div className="text-text-muted font-medium text-2xs min-w-4.75 h-4.75 flex items-center justify-center px-1 bg-bg-muted rounded-sm mt-0.5 pt-px">
             {notes.length}
           </div>

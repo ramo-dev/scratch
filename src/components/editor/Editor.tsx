@@ -37,6 +37,7 @@ import { Comment } from "./extensions/Comment";
 import { ColoredHighlight } from "./extensions/Highlight";
 import { HeadingAnchor, flashHeading } from "./extensions/HeadingAnchor";
 import { IframeDialog } from "./IframeDialog";
+import { EditorLayoutDialog } from "../settings/EditorLayoutDialog";
 import { CommentPopover, type CommentAnchor } from "./CommentPopover";
 import { HighlightPopover } from "./HighlightPopover";
 import {
@@ -158,6 +159,7 @@ import {
   MarkdownOffIcon,
   FolderPlusIcon,
   XIcon,
+  SettingsIcon,
 } from "../icons";
 import "./editor-extras.css";
 
@@ -1155,6 +1157,17 @@ function FormatBar({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      <button
+        type="button"
+        data-layout-control
+        title="Customize toolbar"
+        aria-label="Customize toolbar"
+        style={{ order: 10000 }}
+        className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-muted hover:text-text"
+        onClick={() => window.dispatchEvent(new Event("open-editor-layout"))}
+      >
+        <SettingsIcon className="w-4 h-4 stroke-[1.6]" />
+      </button>
     </div>
   );
 }
@@ -1246,6 +1259,7 @@ export function Editor({
   // Always call the hook (rules of hooks), but it returns null outside NotesProvider
   const notesCtx = useOptionalNotes();
   const bubbleLayout = useEditorLayout();
+  const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
 
   const currentNote = previewMode
     ? previewMode.content !== null
@@ -2511,6 +2525,12 @@ export function Editor({
   }, [searchQuery, editor, findMatches, updateSearchDecorations]);
 
   // Handle clicks on wikilinks and external links
+  useEffect(() => {
+    const openLayout = () => setLayoutDialogOpen(true);
+    window.addEventListener("open-editor-layout", openLayout);
+    return () => window.removeEventListener("open-editor-layout", openLayout);
+  }, []);
+
   useEffect(() => {
     if (!editor) return;
 
@@ -3942,6 +3962,10 @@ export function Editor({
         open={iframeDialogOpen}
         onOpenChange={setIframeDialogOpen}
         onSubmit={handleEmbedSubmit}
+      />
+      <EditorLayoutDialog
+        open={layoutDialogOpen}
+        onOpenChange={setLayoutDialogOpen}
       />
     </div>
   );

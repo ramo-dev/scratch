@@ -516,7 +516,15 @@ const FolderItemComponent = memo(function FolderItem({
   const isEmpty = noteCount === 0 && folder.children.length === 0;
   const isFocused = focusedItemKey === `folder:${folder.path}`;
 
-  const isFolderFocused = focusedFolder === folder.path;
+  // A focused folder is a creation target, not a selection. When a note inside
+  // it is selected, the selection owns the accent so the two do not overlap.
+  const containsSelectedNote = (node: typeof folder): boolean => {
+    if (!selectedNoteId) return false;
+    if (node.notes.some((note) => note.id === selectedNoteId)) return true;
+    return node.children.some((child) => containsSelectedNote(child));
+  };
+  const isFolderFocused =
+    focusedFolder === folder.path && !containsSelectedNote(folder);
 
   // Clicking a folder focuses it (so new notes/folders land inside) and expands
   // it; collapsing is done from the chevron so focusing never hides contents.
@@ -555,9 +563,9 @@ const FolderItemComponent = memo(function FolderItem({
               isOver
                 ? "bg-accent/10 ring-1 ring-accent"
                 : isFolderFocused
-                  ? "bg-accent/10 ring-1 ring-accent/35"
+                  ? "bg-accent/8 ring-1 ring-inset ring-accent/30"
                   : isFocused
-                    ? "bg-bg-muted/50 ring-1 ring-text-muted/30"
+                    ? "bg-bg-muted/50 ring-1 ring-inset ring-text-muted/30"
                     : "hover:bg-bg-muted"
             }`}
             style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: "8px" }}

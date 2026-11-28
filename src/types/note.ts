@@ -84,6 +84,8 @@ export interface Settings {
   themeTokenPresets?: ThemeTokenPreset[];
   /** Custom order/visibility for the toolbar, selection toolbar and slash menu. */
   editorLayout?: unknown;
+  /** Sidebar workspace label shown next to the note count. */
+  workspaceName?: string;
 }
 
 export interface FolderNode {

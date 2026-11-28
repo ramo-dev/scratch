@@ -197,7 +197,21 @@ export function applyFormatBarLayout(
   const hidden = new Set(layout.toolbar.hidden);
   const position = new Map(itemOrder.map((id, index) => [id, index]));
 
-  for (const child of Array.from(container.children) as HTMLElement[]) {
+  const children = Array.from(container.children) as HTMLElement[];
+  const custom = hasCustomOrder(layout);
+
+  if (!custom) {
+    // Restore the authored DOM order and separators untouched.
+    for (const child of children) {
+      child.style.order = "";
+      child.style.display = "";
+    }
+    return;
+  }
+
+  const itemAt = new Map<HTMLElement, string>();
+  for (const child of children) {
+    if (child.hasAttribute("data-layout-control")) continue;
     const button = child.matches("button") ? child : child.querySelector("button");
     const label = (
       button?.getAttribute("aria-label") ??
@@ -205,19 +219,35 @@ export function applyFormatBarLayout(
       button?.textContent ??
       ""
     ).trim();
-
     const item = FORMAT_BAR_ITEMS.find((candidate) =>
       candidate.match ? candidate.match.test(label) : false,
     );
+    if (item) itemAt.set(child, item.id);
+  }
 
-    if (!item) {
-      // Dividers have no button; hide them while customising order.
-      child.style.order = "";
-      child.style.display = itemOrder.length > 0 && hasCustomOrder(layout) ? "none" : "";
+  let previousOrder = -1;
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    const id = itemAt.get(child);
+    if (!id) {
+      // Separator: sit halfway between the surrounding reordered items so it
+      // never collapses to the start of the bar.
+      let nextOrder = 10_000;
+      for (let next = index + 1; next < children.length; next += 1) {
+        const nextId = itemAt.get(children[next]);
+        if (nextId) {
+          nextOrder = position.get(nextId) ?? 999;
+          break;
+        }
+      }
+      child.style.order = String(previousOrder + (nextOrder - previousOrder) / 2);
+      child.style.display = "none";
       continue;
     }
-    child.style.order = String(position.get(item.id) ?? 999);
-    child.style.display = hidden.has(item.id) ? "none" : "";
+    const order = position.get(id) ?? 999;
+    child.style.order = String(order);
+    child.style.display = hidden.has(id) ? "none" : "";
+    previousOrder = order;
   }
 }
 

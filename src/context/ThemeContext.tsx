@@ -144,6 +144,8 @@ interface ThemeContextType {
   updateThemeToken: (mode: "light" | "dark", token: string, value: string) => void;
   clearThemeTokens: () => Promise<void>;
   setEditorLayout: (layout: EditorLayout) => Promise<void>;
+  workspaceName: string;
+  setWorkspaceName: (name: string) => Promise<void>;
   setCustomColor: (mode: "light" | "dark", key: ThemeColorKey, value: string) => void;
   resetCustomColor: (mode: "light" | "dark", key: ThemeColorKey) => void;
   resetAllCustomColors: (mode: "light" | "dark") => void;
@@ -212,6 +214,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     Required<EditorFontSettings>
   >(defaultEditorFontSettings);
   const [textDirection, setTextDirectionState] = useState<TextDirection>("auto");
+  const [workspaceName, setWorkspaceNameState] = useState("Notes");
   const [editorWidth, setEditorWidthState] = useState<EditorWidth>("normal");
   const [interfaceZoom, setInterfaceZoomState] = useState(1.0);
   const [customEditorWidthPx, setCustomEditorWidthPxState] = useState<number>(
@@ -252,6 +255,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         });
       }
       setEditorLayoutStore(settings.editorLayout);
+      if (typeof settings.workspaceName === "string" && settings.workspaceName.trim()) {
+        setWorkspaceNameState(settings.workspaceName.trim());
+      }
       if (isTextDirection(settings.textDirection)) {
         setTextDirectionState(settings.textDirection);
       }
@@ -721,6 +727,17 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     }
   }, []);
 
+  const setWorkspaceName = useCallback(async (name: string) => {
+    const trimmed = name.trim() || "Notes";
+    setWorkspaceNameState(trimmed);
+    try {
+      const settings = await getSettings();
+      await updateSettings({ ...settings, workspaceName: trimmed });
+    } catch (error) {
+      console.error("Failed to save workspace name:", error);
+    }
+  }, []);
+
   const setCustomColor = useCallback(
     async (mode: "light" | "dark", key: ThemeColorKey, value: string) => {
       const setter = mode === "light" ? setCustomColorsLightState : setCustomColorsDarkState;
@@ -816,6 +833,8 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         customColorsLight,
         customColorsDark,
         setEditorLayout,
+        workspaceName,
+        setWorkspaceName,
         setCustomColor,
         resetCustomColor,
         resetAllCustomColors,

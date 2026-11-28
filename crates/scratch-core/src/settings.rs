@@ -127,6 +127,9 @@ pub struct Settings {
     /// Toolbar/slash-menu layout (web + desktop UI). Opaque JSON on purpose.
     #[serde(default)]
     pub editor_layout: Option<serde_json::Value>,
+    /// Editable workspace label in the sidebar header.
+    #[serde(default)]
+    pub workspace_name: Option<String>,
 }
 
 /// Default settings, matching `Settings::default()` in the desktop app.
