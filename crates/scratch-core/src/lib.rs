@@ -13,11 +13,13 @@
 pub mod assets;
 pub mod db;
 pub mod exchange;
+pub mod canvases;
 pub mod notes;
 pub mod search;
 pub mod settings;
 
 pub use db::Store;
+pub use canvases::{Canvas, CanvasMetadata};
 pub use notes::{extract_title, generate_preview, preview_note_name, Note, NoteMetadata};
 pub use search::SearchResult;
 pub use settings::{default_ignored_patterns, default_settings, Settings, DEFAULT_IGNORED_DIRS};

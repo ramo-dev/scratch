@@ -149,6 +149,39 @@ fn dispatch(store: &Store, cmd: &str, args: &Value, events: &EventBus) -> Result
             events.emit_file_change(kind, vec![note.id.clone()]);
             to_value(note)
         }
+        "list_canvases" => to_value(store.list_canvases().map_err(core_error)?),
+        "read_canvas" => {
+            let id = required_str(args, "id")?;
+            to_value(store.read_canvas(id).map_err(core_error)?)
+        }
+        "create_canvas" => {
+            let kind = required_str(args, "kind")?;
+            let title = optional_str(args, "title")?;
+            let folder = optional_str(args, "folder")?;
+            let scene = optional_str(args, "scene")?;
+            to_value(
+                store
+                    .create_canvas(kind, title, folder, scene)
+                    .map_err(core_error)?,
+            )
+        }
+        "save_canvas" => {
+            let id = required_str(args, "id")?;
+            let scene = required_str(args, "scene")?;
+            let preview = optional_str(args, "preview")?;
+            let title = optional_str(args, "title")?;
+            let folder = optional_str(args, "folder")?;
+            to_value(
+                store
+                    .save_canvas(id, scene, preview, title, folder)
+                    .map_err(core_error)?,
+            )
+        }
+        "delete_canvas" => {
+            let id = required_str(args, "id")?;
+            store.delete_canvas(id).map_err(core_error)?;
+            to_value(())
+        }
         "create_note" => {
             let target_folder = optional_str(args, "targetFolder")?;
             let note = store.create_note(target_folder).map_err(core_error)?;

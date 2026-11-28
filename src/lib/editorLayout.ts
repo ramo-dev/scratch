@@ -104,6 +104,7 @@ export const SLASH_ITEMS: LayoutItem[] = [
   { id: "wikilink", label: "Wikilink" },
   { id: "drawing", label: "Drawing" },
   { id: "flow", label: "Diagram" },
+  { id: "canvas", label: "Canvas reference" },
 ];
 
 export type ToolCategory = "Text" | "Headings" | "Blocks" | "Insert" | "Align";

@@ -94,3 +94,20 @@ export interface FolderNode {
   children: FolderNode[];
   notes: NoteMetadata[];
 }
+
+export type CanvasKind = "excalidraw" | "flow";
+
+export interface CanvasMetadata {
+  id: string;
+  title: string;
+  kind: CanvasKind;
+  folder: string;
+  /** Cached SVG preview (Excalidraw export or generated flow SVG). */
+  preview?: string | null;
+  created: number;
+  modified: number;
+}
+
+export interface CanvasDocument extends CanvasMetadata {
+  scene: string;
+}

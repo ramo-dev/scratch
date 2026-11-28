@@ -116,6 +116,19 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS canvases (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL DEFAULT '',
+  kind       TEXT NOT NULL,
+  folder     TEXT NOT NULL DEFAULT '',
+  scene      TEXT NOT NULL DEFAULT '{}',
+  preview    TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_canvases_updated ON canvases(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_canvases_folder  ON canvases(folder);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
   title,
   content,

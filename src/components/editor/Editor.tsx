@@ -40,6 +40,8 @@ import { ColoredHighlight } from "./extensions/Highlight";
 import { HeadingAnchor, flashHeading } from "./extensions/HeadingAnchor";
 import { IframeDialog } from "./IframeDialog";
 import { EditorLayoutDialog } from "../settings/EditorLayoutDialog";
+import { CanvasRef } from "./extensions/Canvas";
+import { CanvasPicker } from "../canvas/CanvasPicker";
 import { CommentPopover, type CommentAnchor } from "./CommentPopover";
 import { HighlightPopover } from "./HighlightPopover";
 import {
@@ -1349,6 +1351,7 @@ export function Editor({
   const notesCtx = useOptionalNotes();
   const bubbleLayout = useEditorLayout();
   const [layoutDialogOpen, setLayoutDialogOpen] = useState(false);
+  const [canvasPickerOpen, setCanvasPickerOpen] = useState(false);
   const [bubblePanel, setBubblePanel] = useState<"more" | "text-color" | null>(
     null,
   );
@@ -2181,6 +2184,7 @@ export function Editor({
     extensions: [
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       AlignedParagraph,
+      CanvasRef,
       StarterKit.configure({
         paragraph: false,
         heading: {
@@ -2632,6 +2636,13 @@ export function Editor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editor]);
+
+  useEffect(() => {
+    const openCanvasPicker = () => setCanvasPickerOpen(true);
+    window.addEventListener("open-canvas-picker", openCanvasPicker);
+    return () =>
+      window.removeEventListener("open-canvas-picker", openCanvasPicker);
+  }, []);
 
   useEffect(() => {
     const insertDrawing = (language: "excalidraw" | "flow") => {
@@ -4247,6 +4258,13 @@ export function Editor({
       <EditorLayoutDialog
         open={layoutDialogOpen}
         onOpenChange={setLayoutDialogOpen}
+      />
+      <CanvasPicker
+        open={canvasPickerOpen}
+        onClose={() => setCanvasPickerOpen(false)}
+        onSelect={(id) => {
+          editor?.chain().focus().insertCanvasRef({ id }).run();
+        }}
       />
     </div>
   );

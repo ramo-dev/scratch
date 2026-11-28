@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { NotesProvider, useNotes } from "./context/NotesContext";
+import { CanvasesProvider, useCanvases } from "./context/CanvasesContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import {
   checkForUpdate,
@@ -12,6 +13,7 @@ import { capabilities } from "./lib/capabilities";
 import { GitProvider } from "./context/GitContext";
 import { TooltipProvider, Toaster } from "./components/ui";
 import { Sidebar } from "./components/layout/Sidebar";
+import { CanvasStudio } from "./components/canvas/CanvasStudio";
 import { SidebarResizeHandle } from "./components/layout/SidebarResizeHandle";
 import { SIDEBAR_DEFAULT_PX } from "./lib/sidebar";
 import { Editor } from "./components/editor/Editor";
@@ -66,6 +68,7 @@ function AppContent() {
     syncNotesFolder,
   } = useNotes();
   const { interfaceZoom, setInterfaceZoom, reloadSettings } = useTheme();
+  const { mode: libraryMode } = useCanvases();
   const interfaceZoomRef = useRef(interfaceZoom);
   interfaceZoomRef.current = interfaceZoom;
   const currentNoteRef = useRef(currentNote);
@@ -492,6 +495,9 @@ function AppContent() {
               <Sidebar onOpenSettings={toggleSettings} />
               {sidebarVisible && !focusMode && <SidebarResizeHandle />}
             </div>
+            {libraryMode === "canvases" ? (
+              <CanvasStudio />
+            ) : (
             <Editor
               onToggleSidebar={toggleSidebar}
               sidebarVisible={sidebarVisible}
@@ -500,6 +506,7 @@ function AppContent() {
                 editorRef.current = editor;
               }}
             />
+            )}
           </>
         )}
       </div>
@@ -698,9 +705,11 @@ function App() {
       <Toaster />
       <TooltipProvider>
         <NotesProvider>
-          <GitProvider>
-            <AppContent />
-          </GitProvider>
+          <CanvasesProvider>
+            <GitProvider>
+              <AppContent />
+            </GitProvider>
+          </CanvasesProvider>
         </NotesProvider>
       </TooltipProvider>
     </ThemeProvider>

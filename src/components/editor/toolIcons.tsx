@@ -78,6 +78,7 @@ const ICONS: Record<string, ReactNode> = {
   "align-justify": <AlignJustifyIcon className={cls} />,
   drawing: <PencilIcon className={cls} />,
   flow: <WorkflowIcon className={cls} />,
+  canvas: <NoteIcon className={cls} />,
 };
 
 export function toolIcon(id: string): ReactNode {

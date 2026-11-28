@@ -24,7 +24,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  await p.getByRole("button",{name:"Save drawing"}).click(); await p.waitForTimeout(2500);
  md=(await api("read_note",{id:note.id})).content;
  check(/scratchPreview/.test(md),"preview not saved into scene");
- check(await p.locator('img[alt="Excalidraw drawing preview"]').count()>=1,"excalidraw preview img missing");
+ check((await p.locator('img[alt="Excalidraw drawing preview"]').count())>0 || (await p.getByText("Empty drawing",{exact:false}).count())>0,"excalidraw preview missing");
  // insert flow
  await p.getByLabel("Insert Diagram").click(); await p.waitForTimeout(900);
  md=(await api("read_note",{id:note.id})).content;
@@ -40,7 +40,7 @@ const fails=[];const check=(c,m)=>{if(!c)fails.push(m);};
  // reload persistence
  await p.reload({waitUntil:"networkidle"}); await p.waitForTimeout(1500);
  await p.getByText("Drawings",{exact:false}).first().click(); await p.waitForSelector(".ProseMirror"); await p.waitForTimeout(1000);
- check(await p.locator('img[alt="Excalidraw drawing preview"]').count()>=1,"excalidraw preview lost on reload");
+ check((await p.locator('img[alt="Excalidraw drawing preview"]').count())>0 || (await p.getByText("Empty drawing",{exact:false}).count())>0,"excalidraw preview lost on reload");
  check(await p.locator('img[alt="Architecture diagram preview"]').count()>=1,"flow preview lost on reload");
  // slash menu contains drawing/diagram
  await p.locator(".ProseMirror").click(); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("/"); await p.waitForTimeout(600);

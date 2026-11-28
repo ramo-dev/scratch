@@ -45,6 +45,7 @@ export CARGO_HOME=$PWD/.cargo-home
   rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
 - Toolbar/slash/selection tool customisation + keyboard reorder: `node scripts/smoke-tools.cjs`.
 - Drawings/diagrams insert/edit/reload: `node scripts/smoke-drawing.cjs`.
+- Canvas library, sidebar toggle and shared refs: `node scripts/smoke-canvas.cjs`.
 - Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
   `scratch-server` on `:8793` (rebuild `dist/` first).
 - Comment/mermaid/highlight flows: `node scripts/smoke-comments.cjs`,
@@ -76,6 +77,7 @@ standard markdown:
 | alignment | raw HTML `<p style="text-align: center;">…</p>` (left is plain) |
 | Excalidraw drawing | fenced ` ```excalidraw ` JSON (Excalidraw scene + cached `scratchPreview` SVG) |
 | flow diagram | fenced ` ```flow ` JSON (`{ nodes, edges }`, React Flow) |
+| standalone canvas reference | `:::canvas {#id} :::` (shared with the canvas library) |
 | mermaid diagram | standard fenced block ` ```mermaid ` (rendered theme-aware via `beautiful-mermaid`; bare diagrams pasted from the clipboard are auto-wrapped) |
 
 Keep the `@tiptap/*` package versions aligned (they are all `^3.35.0`). A mismatched
@@ -131,6 +133,13 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (1–20, insert with the button or Enter) for custom sizes; hovering the grid previews the size,
   and a quick cell click still inserts immediately. Tables round-trip as standard markdown pipe
   tables with a header row.
+- Canvases library (web backend): the sidebar has a **Notes / Canvases** toggle above the
+  workspace title. Canvases are first-class records in SQLite (`canvases` table: title, kind,
+  folder, scene JSON, cached SVG preview) with their own studio (preview, rename, delete, edit in
+  the same Excalidraw/React Flow editors). The `+` menu creates a Drawing or Diagram; note refs
+  `:::canvas {#id} :::` embed a canvas **by reference**, so edits update every note that embeds it.
+  Canvas commands (`list_canvases`, `read_canvas`, `create_canvas`, `save_canvas`,
+  `delete_canvas`) live in the web backend; the desktop build hides the mode until parity.
 - Drawings: use Insert → **Drawing** / **Diagram** or `/drawing` / `/flow`. Drawings are
   fenced code blocks (`excalidraw`, `flow`) containing editable JSON, so they stay portable and
   round-trip through markdown; each block is an individual canvas and a note can contain several.

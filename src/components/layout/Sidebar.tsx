@@ -12,8 +12,10 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { useNotes } from "../../context/NotesContext";
+import { useCanvases } from "../../context/CanvasesContext";
 import { useTheme } from "../../context/ThemeContext";
 import { NoteList } from "../notes/NoteList";
+import { CanvasList } from "../canvas/CanvasList";
 import { Footer } from "./Footer";
 import { IconButton, Input } from "../ui";
 import {
@@ -24,6 +26,7 @@ import {
   AddNoteIcon,
   FolderPlusIcon,
   PencilIcon,
+  WorkflowIcon,
   NoteIcon,
 } from "../icons";
 import { mod, shift, isMac, isWindows } from "../../lib/platform";
@@ -88,6 +91,8 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     setFocusedFolder,
   } = useNotes();
   const { workspaceName, setWorkspaceName } = useTheme();
+  const { mode, setMode, canvases, createCanvas } = useCanvases();
+  const [canvasFilter, setCanvasFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [editingWorkspace, setEditingWorkspace] = useState(false);
   const [workspaceDraft, setWorkspaceDraft] = useState("");
@@ -250,6 +255,10 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const value = e.target.value;
       setInputValue(value);
+      if (mode === "canvases") {
+        setCanvasFilter(value);
+        return;
+      }
 
       // Debounce search
       if (debounceRef.current) {
@@ -260,7 +269,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
         search(value);
       }, 220);
     },
-    [search],
+    [mode, search],
   );
 
   const toggleSearch = useCallback(() => {
@@ -268,6 +277,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
       if (prev) {
         // Closing search — clear query
         setInputValue("");
+        setCanvasFilter("");
         clearSearch();
       } else {
         // Opening search — clear multi-selection
@@ -280,6 +290,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setInputValue("");
+    setCanvasFilter("");
     clearSearch();
   }, [clearSearch]);
 
@@ -329,6 +340,7 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
 
   const handleClearSearch = useCallback(() => {
     setInputValue("");
+    setCanvasFilter("");
     clearSearch();
   }, [clearSearch]);
 
@@ -380,6 +392,30 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
     <div className="relative w-full h-full bg-sidebar border-r border-border flex flex-col select-none">
       {/* Drag region */}
       {!isWindows && <div className="h-11 shrink-0" data-tauri-drag-region></div>}
+      {capabilities.canvases && (
+        <div
+          role="tablist"
+          aria-label="Library"
+          className="mx-2 mb-1 flex rounded-md bg-bg-muted/60 p-0.5"
+        >
+          {(["notes", "canvases"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              className={`flex-1 rounded px-2 py-1 text-xs font-medium capitalize transition-colors ${
+                mode === value
+                  ? "bg-bg text-text shadow-sm"
+                  : "text-text-muted hover:text-text"
+              }`}
+              onClick={() => setMode(value)}
+            >
+              {value === "notes" ? "Notes" : "Canvases"}
+            </button>
+          ))}
+        </div>
+      )}
       <RootDropTarget
         className={`flex items-center justify-between pl-4 pr-3 pb-2 border-b border-border shrink-0${isWindows ? " pt-2" : ""}`}
       >
@@ -407,7 +443,11 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
           ) : (
             <button
               type="button"
-              onClick={() => setFocusedFolder("")}
+              onClick={() =>
+                mode === "canvases"
+                  ? setMode("notes")
+                  : setFocusedFolder("")
+              }
               title={
                 focusedFolder
                   ? "All notes (click to leave this folder)"
@@ -418,16 +458,23 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
               <span className="max-w-36 truncate font-medium text-base">
                 {workspaceName || "Notes"}
               </span>
-              {focusedFolder && (
+              {mode === "canvases" ? (
                 <>
                   <span className="text-text-muted/50">/</span>
-                  <span
-                    className="max-w-32 truncate text-sm text-text-muted"
-                    title={focusedFolder}
-                  >
-                    {focusedFolder}
-                  </span>
+                  <span className="text-sm text-text-muted">Canvases</span>
                 </>
+              ) : (
+                focusedFolder && (
+                  <>
+                    <span className="text-text-muted/50">/</span>
+                    <span
+                      className="max-w-32 truncate text-sm text-text-muted"
+                      title={focusedFolder}
+                    >
+                      {focusedFolder}
+                    </span>
+                  </>
+                )
               )}
             </button>
           )}
@@ -446,13 +493,13 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
             </IconButton>
           )}
           <div className="text-text-muted font-medium text-2xs min-w-4.75 h-4.75 flex items-center justify-center px-1 bg-bg-muted rounded-sm mt-0.5 pt-px">
-            {notes.length}
+            {mode === "canvases" ? canvases.length : notes.length}
           </div>
         </div>
         <div className="flex items-center gap-px">
           <IconButton
             onClick={toggleSearch}
-            title={`Search Notes (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}F)`}
+            title={`Search ${mode === "canvases" ? "Canvases" : "Notes"} (${mod}${isMac ? "" : "+"}${shift}${isMac ? "" : "+"}F)`}
           >
             {searchOpen ? (
               <SearchOffIcon className="w-4.25 h-4.25 stroke-[1.5]" />
@@ -460,7 +507,41 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
               <SearchIcon className="w-4.25 h-4.25 stroke-[1.5]" />
             )}
           </IconButton>
-          {foldersEnabled ? (
+          {mode === "canvases" ? (
+            <DropdownMenu.Root
+              open={plusMenuOpen}
+              onOpenChange={setPlusMenuOpen}
+            >
+              <DropdownMenu.Trigger asChild>
+                <IconButton variant="ghost" title="New Canvas">
+                  <PlusIcon className="w-5.25 h-5.25 stroke-[1.4]" />
+                </IconButton>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  className="min-w-40 bg-bg border border-border rounded-md shadow-lg py-1 z-50"
+                  sideOffset={5}
+                  align="end"
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                >
+                  <DropdownMenu.Item
+                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2"
+                    onSelect={() => void createCanvas("excalidraw")}
+                  >
+                    <PencilIcon className="w-4 h-4 stroke-[1.6]" />
+                    New Drawing
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item
+                    className="px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2"
+                    onSelect={() => void createCanvas("flow")}
+                  >
+                    <WorkflowIcon className="w-4 h-4 stroke-[1.6]" />
+                    New Diagram
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          ) : foldersEnabled ? (
             <DropdownMenu.Root
               open={plusMenuOpen}
               onOpenChange={setPlusMenuOpen}
@@ -524,7 +605,9 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
                 value={inputValue}
                 onChange={handleSearchChange}
                 onKeyDown={handleSearchKeyDown}
-                placeholder="Search notes..."
+                placeholder={
+                  mode === "canvases" ? "Search canvases..." : "Search notes..."
+                }
                 className="h-9 pr-8 text-sm"
               />
               {inputValue && (
@@ -540,13 +623,17 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
           </div>
         )}
 
-        {/* Note list */}
-        <NoteList
-          multiSelectedNoteIds={multiSelectedNoteIds}
-          setMultiSelectedNoteIds={setMultiSelectedNoteIds}
-          lastClickedNoteId={lastClickedNoteId}
-          setLastClickedNoteId={setLastClickedNoteId}
-        />
+        {/* Note or canvas list */}
+        {mode === "canvases" ? (
+          <CanvasList filter={canvasFilter} />
+        ) : (
+          <NoteList
+            multiSelectedNoteIds={multiSelectedNoteIds}
+            setMultiSelectedNoteIds={setMultiSelectedNoteIds}
+            lastClickedNoteId={lastClickedNoteId}
+            setLastClickedNoteId={setLastClickedNoteId}
+          />
+        )}
       </div>
 
       {/* Footer with git status, commit, and settings */}

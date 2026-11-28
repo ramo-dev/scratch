@@ -14,6 +14,8 @@ export const capabilities = {
   notesFolder: isTauri,
   /** Reveal the notes folder in Finder/Explorer. */
   revealNotesFolder: isTauri,
+  /** Standalone canvas library (web backend storage only for now). */
+  canvases: isWeb,
   /** Open a note in a separate native preview window. */
   previewWindow: isTauri,
   /** Import notes from a path on disk (CLI / drag-drop from OS). */

@@ -26,9 +26,11 @@ import {
   BracketsIcon,
   WorkflowIcon,
   PencilIcon,
+  NoteIcon,
 } from "../icons";
 import { SlashCommandList, type SlashCommandListRef } from "./SlashCommandList";
 import { getEditorLayout, sectionOrder } from "../../lib/editorLayout";
+import { capabilities } from "../../lib/capabilities";
 import { makeExcalidrawJson, makeFlowJson } from "../../lib/drawings";
 
 export interface SlashCommandItem {
@@ -304,7 +306,17 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
         .run();
     },
   },
-];
+
+  {
+    id: "canvas",
+    title: "Canvas reference",
+    description: "Embed a standalone drawing or diagram (shared, live)",
+    icon: <NoteIcon />,
+    aliases: ["canvas", "embed canvas", "drawing", "diagram", "reference"],
+    command: () => {
+      window.dispatchEvent(new Event("open-canvas-picker"));
+    },
+  },];
 
 const slashCommandPluginKey = new PluginKey("slashCommand");
 
@@ -336,6 +348,7 @@ export const SlashCommand = Extension.create({
           const hidden = new Set(layout.slash.hidden);
           return SLASH_COMMANDS.filter(
             (item) =>
+              (capabilities.canvases || item.id !== "canvas") &&
               !hidden.has(item.id) &&
               (item.title.toLowerCase().includes(q) ||
                 item.description.toLowerCase().includes(q) ||
