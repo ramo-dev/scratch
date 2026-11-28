@@ -147,6 +147,15 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   (no preview or edit dialog); edits debounce back into that fence, and each block is an
   individual canvas. Both libraries are MIT; see `THIRD_PARTY_NOTICES.md`; Excalidraw fonts/assets
   are self-hosted under `public/excalidraw-assets/` (no CDN or account dependency).
+- Canvas theming: Excalidraw's primary/selected/brand colours map to `--color-accent` (so theme
+  tokens/custom accent retheme its toolbar instead of the upstream violet), its canvas background
+  follows `--color-bg`, and the dark/light theme is applied/updated through the Excalidraw API.
+  React Flow's canvas, dot grid, edges, controls and attribution use the Scratch `--color-*`
+  tokens, so diagrams no longer stay white in dark mode.
+- Canvas performance: inline surfaces mount lazily once they approach the viewport, skip the
+  expensive SVG preview export (only the canvas library generates previews), debounce writes at
+  700 ms, and React Flow only renders visible nodes. The Excalidraw/React Flow chunks stay lazy,
+  so notes without drawings don't pay for them.
 - Editor structure: `Editor.tsx` owns the TipTap lifecycle; the formatting markdown specs live in
   `editor/formatting.ts`, the toolbar/selection popover in `editor/components/`, search/heading
   range helpers in `editor/helpers/`, and drawing surfaces in `editor/CanvasSurface.tsx`. Shared

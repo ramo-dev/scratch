@@ -6,11 +6,8 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import {
-  Excalidraw,
-  exportToSvg,
-  serializeAsJSON,
-} from "@excalidraw/excalidraw";
+import { Excalidraw, exportToSvg, serializeAsJSON } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import {
   ReactFlow,
@@ -34,7 +31,9 @@ import {
   parseDrawingJson,
   type DrawingLanguage,
 } from "../../lib/drawings";
+import { useTheme } from "../../context/ThemeContext";
 import { Button } from "../ui";
+import "./canvasSurface.css";
 
 if (typeof window !== "undefined") {
   const excalidrawWindow = window as unknown as {
@@ -51,21 +50,39 @@ export interface CanvasSurfaceProps {
   /** Called after a short idle period with the new scene JSON and an SVG preview. */
   onChange: (json: string, preview?: string) => void;
   className?: string;
+  /** Generate an SVG preview for the canvas library; not needed for inline notes. */
+  withPreview?: boolean;
 }
 
-const CHANGE_DEBOUNCE_MS = 550;
+const CHANGE_DEBOUNCE_MS = 700;
+
+function cssVar(name: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return value || fallback;
+}
 
 function ExcalidrawSurface({
   initialJson,
   onChange,
   className,
-}: Pick<CanvasSurfaceProps, "initialJson" | "onChange" | "className">) {
+  withPreview = false,
+}: Pick<
+  CanvasSurfaceProps,
+  "initialJson" | "onChange" | "className" | "withPreview"
+>) {
+  const { resolvedTheme } = useTheme();
   const parsed = useMemo(() => parseDrawingJson(initialJson), [initialJson]);
   const initialData = useMemo(
     () => ({
       elements: (parsed?.elements as never[]) ?? [],
       appState: {
-        viewBackgroundColor: "#ffffff",
+        viewBackgroundColor: cssVar(
+          "--color-bg",
+          resolvedTheme === "dark" ? "#121212" : "#ffffff",
+        ),
         gridSize: 20,
         ...((parsed?.appState as Record<string, unknown>) ?? {}),
       },
@@ -77,7 +94,8 @@ function ExcalidrawSurface({
   );
   const stateRef = useRef(initialData);
   const timerRef = useRef<number | null>(null);
-  const isDark = document.documentElement.classList.contains("dark");
+  const excalidrawRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const isDark = resolvedTheme === "dark";
 
   const flush = useCallback(async () => {
     const { elements, appState, files } = stateRef.current;
@@ -91,25 +109,27 @@ function ExcalidrawSurface({
         ),
       ) as Record<string, unknown>;
       let preview: string | undefined;
-      try {
-        const svg = await exportToSvg({
-          elements: elements as never,
-          appState: {
-            ...(appState as object),
-            exportWithDarkMode: isDark,
-          } as never,
-          files: files as never,
-        });
-        preview = new XMLSerializer().serializeToString(svg);
-        json.scratchPreview = preview;
-      } catch (error) {
-        console.error("Could not export drawing preview:", error);
+      if (withPreview) {
+        try {
+          const svg = await exportToSvg({
+            elements: elements as never,
+            appState: {
+              ...(appState as object),
+              exportWithDarkMode: isDark,
+            } as never,
+            files: files as never,
+          });
+          preview = new XMLSerializer().serializeToString(svg);
+          json.scratchPreview = preview;
+        } catch (error) {
+          console.error("Could not export drawing preview:", error);
+        }
       }
       onChange(JSON.stringify(json, null, 2), preview);
     } catch (error) {
       console.error("Could not serialize drawing:", error);
     }
-  }, [isDark, onChange]);
+  }, [isDark, onChange, withPreview]);
 
   const schedule = useCallback(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -126,12 +146,27 @@ function ExcalidrawSurface({
     [flush],
   );
 
+  useEffect(() => {
+    excalidrawRef.current?.updateScene({
+      appState: {
+        theme: resolvedTheme,
+        viewBackgroundColor: cssVar(
+          "--color-bg",
+          resolvedTheme === "dark" ? "#121212" : "#ffffff",
+        ),
+      },
+    });
+  }, [resolvedTheme]);
+
   return (
-    <div className={className}>
+    <div className={`scratch-canvas ${className ?? ""}`}>
       <div className="h-full min-h-0 overflow-hidden">
         <Excalidraw
+          excalidrawAPI={(api) => {
+            excalidrawRef.current = api;
+          }}
           initialData={initialData as never}
-          theme={isDark ? "dark" : "light"}
+          theme={resolvedTheme}
           onChange={(elements, appState, files) => {
             stateRef.current = {
               elements: elements as never[],
@@ -189,7 +224,11 @@ function FlowSurface({
   initialJson,
   onChange,
   className,
-}: Pick<CanvasSurfaceProps, "initialJson" | "onChange" | "className">) {
+  withPreview = false,
+}: Pick<
+  CanvasSurfaceProps,
+  "initialJson" | "onChange" | "className" | "withPreview"
+>) {
   const parsed = useMemo(() => parseDrawingJson(initialJson), [initialJson]);
   const initial = useMemo(
     () => ({
@@ -202,81 +241,59 @@ function FlowSurface({
   );
   const [nodes, setNodes] = useState<Node[]>(initial.nodes);
   const [edges, setEdges] = useState<Edge[]>(initial.edges);
-  const timerRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
 
-  const schedule = useCallback(
-    (nextNodes: Node[], nextEdges: Edge[]) => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => {
-        const payload = { type: "flow", nodes: nextNodes, edges: nextEdges };
-        onChange(
-          JSON.stringify(payload, null, 2),
-          flowPreviewSvg(payload) ?? undefined,
-        );
-      }, CHANGE_DEBOUNCE_MS);
-    },
-    [onChange],
-  );
-
-  const update = useCallback(
-    (nextNodes: Node[], nextEdges: Edge[]) => {
-      setNodes(nextNodes);
-      setEdges(nextEdges);
-      schedule(nextNodes, nextEdges);
-    },
-    [schedule],
-  );
+  // One debounce after state settles, instead of scheduling inside every
+  // pointer-move updater (fewer timers, fewer serializations).
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const payload = { type: "flow", nodes, edges };
+      onChange(
+        JSON.stringify(payload, null, 2),
+        withPreview ? (flowPreviewSvg(payload) ?? undefined) : undefined,
+      );
+    }, CHANGE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [nodes, edges, onChange, withPreview]);
 
   const onNodesChange = useCallback(
-    (changes: NodeChangeset<Node>) => {
-      setNodes((current) => {
-        const next = changes.applyTo(current);
-        schedule(next, edges);
-        return next;
-      });
-    },
-    [edges, schedule],
+    (changes: NodeChangeset<Node>) =>
+      setNodes((current) => changes.applyTo(current)),
+    [],
   );
   const onEdgesChange = useCallback(
-    (changes: EdgeChangeset<Edge>) => {
-      setEdges((current) => {
-        const next = changes.applyTo(current);
-        schedule(nodes, next);
-        return next;
-      });
-    },
-    [nodes, schedule],
+    (changes: EdgeChangeset<Edge>) =>
+      setEdges((current) => changes.applyTo(current)),
+    [],
   );
   const onConnect = useCallback(
-    (connection: Connection) => {
-      const next = addEdge(
-        { ...connection, type: "smoothstep" },
-        edges,
-      );
-      update(nodes, next);
-    },
-    [edges, nodes, update],
+    (connection: Connection) =>
+      setEdges((current) => addEdge({ ...connection, type: "smoothstep" }, current)),
+    [],
   );
 
   const addNode = () => {
     const id = `node_${Date.now().toString(36)}`;
-    const next = [
-      ...nodes,
+    setNodes((current) => [
+      ...current,
       {
         id,
         type: "scratch",
         position: {
-          x: 80 + (nodes.length % 4) * 40,
-          y: 80 + (nodes.length % 3) * 60,
+          x: 80 + (current.length % 4) * 40,
+          y: 80 + (current.length % 3) * 60,
         },
         data: { label: "New node" },
       },
-    ];
-    update(next, edges);
+    ]);
   };
 
   return (
-    <div className={className}>
+    <div className={`scratch-canvas ${className ?? ""}`}>
       <div className="flex items-center gap-2 border-b border-border px-3 py-1.5">
         <Button size="xs" variant="outline" onClick={addNode}>
           Add node
@@ -293,6 +310,7 @@ function FlowSurface({
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          onlyRenderVisibleElements
           fitView
           fitViewOptions={{ padding: 0.2 }}
           onInit={(instance) => {

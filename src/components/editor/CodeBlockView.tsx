@@ -34,6 +34,8 @@ export function CodeBlockView({
   const isDrawing = language === "excalidraw" || language === "flow";
   const [showSource, setShowSource] = useState(!node.textContent.trim());
   const userToggledRef = useRef(false);
+  const drawingHostRef = useRef<HTMLDivElement>(null);
+  const [canvasMounted, setCanvasMounted] = useState(false);
   const codeContent = node.textContent;
   const saveTimerRef = useRef<number | null>(null);
 
@@ -64,6 +66,28 @@ export function CodeBlockView({
     },
     [],
   );
+
+  // Inline canvases are heavy; mount only when they approach the viewport.
+  useEffect(() => {
+    if (!isDrawing || canvasMounted) return;
+    const host = drawingHostRef.current;
+    if (!host) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setCanvasMounted(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setCanvasMounted(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [isDrawing, canvasMounted]);
 
   // A diagram pasted/typed into an empty mermaid block should render without
   // the user having to hit "Preview" (which is only shown when source mode is on).
@@ -131,23 +155,29 @@ export function CodeBlockView({
         contentEditable={false}
       >
         <div
+          ref={drawingHostRef}
           className="drawing-live my-1 overflow-hidden rounded-lg border border-border bg-bg"
           style={{ height: language === "excalidraw" ? 420 : 360 }}
         >
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center text-xs text-text-muted">
-                Loading canvas…
-              </div>
-            }
-          >
-            <CanvasSurface
-              kind={language as DrawingLanguage}
-              initialJson={codeContent}
-              onChange={handleCanvasChange}
-              className="h-full"
-            />
-          </Suspense>
+          {canvasMounted ? (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-xs text-text-muted">
+                  Loading canvas…
+                </div>
+              }
+            >
+              <CanvasSurface
+                kind={language as DrawingLanguage}
+                initialJson={codeContent}
+                onChange={handleCanvasChange}
+                withPreview={false}
+                className="h-full"
+              />
+            </Suspense>
+          ) : (
+            <div className="scratch-canvas-placeholder h-full w-full" aria-hidden />
+          )}
         </div>
         {/* Hidden but present for TipTap content tracking */}
         <div

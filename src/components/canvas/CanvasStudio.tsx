@@ -147,6 +147,7 @@ export function CanvasStudio() {
             kind={activeCanvas.kind}
             initialJson={activeCanvas.scene}
             onChange={(json, preview) => void handleChange(json, preview)}
+            withPreview
             className="h-full"
           />
         </Suspense>

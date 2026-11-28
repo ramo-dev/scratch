@@ -1,0 +1,64 @@
+/* The Scratch accent drives Excalidraw's chrome so it doesn't look like the
+   upstream default violet brand. Theme tokens/custom accents therefore also
+   retheme the canvas toolbar. */
+.scratch-canvas .excalidraw {
+  --color-primary: var(--color-accent);
+  --color-primary-darker: color-mix(in srgb, var(--color-accent), black 14%);
+  --color-primary-darkest: color-mix(in srgb, var(--color-accent), black 28%);
+  --color-primary-light: color-mix(in srgb, var(--color-accent), white 70%);
+  --color-primary-light-darker: color-mix(in srgb, var(--color-accent), white 55%);
+  --color-brand-hover: var(--color-accent);
+  --color-brand-active: color-mix(in srgb, var(--color-accent), black 20%);
+  --color-surface-primary-container: color-mix(
+    in srgb,
+    var(--color-accent) 16%,
+    transparent
+  );
+  --color-logo-text: var(--color-accent);
+  --color-logo-icon: var(--color-accent);
+}
+
+/* React Flow: canvas, dots, controls and edges follow the app theme instead of
+   the library's white defaults. */
+.scratch-canvas .react-flow {
+  background: var(--color-bg);
+  --xy-background-color: var(--color-bg);
+  --xy-background-pattern-color: var(--color-border);
+  --xy-background-pattern-dots-color-default: var(--color-border);
+  --xy-background-pattern-lines-color-default: var(--color-border);
+  --xy-background-pattern-cross-color-default: var(--color-border);
+  --xy-edge-stroke: var(--color-text-muted);
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-connectionline-stroke: var(--color-accent);
+  --xy-controls-button-background-color: var(--color-bg-secondary);
+  --xy-controls-button-background-color-hover: var(--color-bg-muted);
+  --xy-controls-button-color: var(--color-text);
+  --xy-controls-button-color-hover: var(--color-text);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-controls-box-shadow: 0 0 0 1px var(--color-border);
+  --xy-attribution-background-color: transparent;
+}
+
+.scratch-canvas .react-flow__attribution {
+  background: transparent;
+}
+
+.scratch-canvas .react-flow__attribution a {
+  color: var(--color-text-muted);
+}
+
+.scratch-canvas .react-flow__controls-button {
+  border-bottom-color: var(--color-border);
+}
+
+.scratch-canvas .react-flow__node {
+  color: var(--color-text);
+}
+
+/* Off-screen inline canvases mount lazily; the placeholder keeps the theme
+   background without paying for an Excalidraw/React Flow instance. */
+.scratch-canvas-placeholder {
+  background:
+    radial-gradient(var(--color-border) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--color-bg);
+}
