@@ -682,15 +682,26 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     await applyThemeTokens(null, null);
   }, [applyThemeTokens]);
 
-  // Apply custom color CSS variable overrides whenever theme or colors change
+  // Apply custom color CSS variable overrides whenever theme or colors change.
+  // While pasted theme tokens are active they own the bridged variables, so the
+  // preset is visible immediately instead of waiting for a custom-colour reset.
   useEffect(() => {
     const root = document.documentElement;
+    if (themeTokens) {
+      const bridged = [
+        "bg", "bg-secondary", "bg-muted", "bg-emphasis",
+        "text", "text-muted", "border", "accent",
+      ];
+      for (const key of bridged) root.style.removeProperty(`--color-${key}`);
+      root.style.removeProperty("--color-selection");
+    }
     const activeColors = resolvedTheme === "dark" ? customColorsDark : customColorsLight;
     const defaults = defaultThemeColors[resolvedTheme];
     const keys: ThemeColorKey[] = [
       "bg", "bg-secondary", "bg-muted", "bg-emphasis",
       "text", "text-muted", "border", "accent", "selection",
     ];
+    if (themeTokens) return;
     for (const key of keys) {
       const custom = activeColors[key];
       if (custom) {
@@ -714,7 +725,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         b: rgb[2],
       }).catch(() => {});
     }
-  }, [resolvedTheme, customColorsLight, customColorsDark]);
+  }, [resolvedTheme, customColorsLight, customColorsDark, themeTokens]);
 
   // Set a single custom color for a given mode
   const setEditorLayout = useCallback(async (layout: EditorLayout) => {

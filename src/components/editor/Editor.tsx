@@ -56,6 +56,7 @@ import {
   setToolHidden,
   useEditorLayout,
 } from "../../lib/editorLayout";
+import { useToolListDnd } from "../../lib/toolListDnd";
 import {
   Extension,
   InputRule,
@@ -1336,6 +1337,7 @@ export function Editor({
   const [bubblePanel, setBubblePanel] = useState<"more" | "text-color" | null>(
     null,
   );
+  const bubbleToolsRef = useToolListDnd("bubble");
 
   const currentNote = previewMode
     ? previewMode.content !== null
@@ -3964,7 +3966,8 @@ export function Editor({
                     }
                     className="tool-popover relative flex items-center gap-0.5 rounded-lg border border-border bg-bg p-1 shadow-lg"
                   >
-                    {sectionOrder(bubbleLayout, "bubble").map((id) => {
+                    <div ref={bubbleToolsRef} className="flex items-center">
+{sectionOrder(bubbleLayout, "bubble").map((id) => {
                       const buttonClass =
                         "flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
                       const activeClass = (active: boolean) =>
@@ -3972,44 +3975,69 @@ export function Editor({
                       switch (id) {
                         case "bold":
                           return (
-                            <button key="bold" type="button" aria-label="Bold" aria-pressed={editor.isActive("bold")} className={activeClass(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}>
+                            <button key="bold" data-tool-id="bold" type="button" aria-label="Bold" aria-pressed={editor.isActive("bold")} className={activeClass(editor.isActive("bold"))} onClick={() => editor.chain().focus().toggleBold().run()}>
                               <BoldIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "italic":
                           return (
-                            <button key="italic" type="button" aria-label="Italic" aria-pressed={editor.isActive("italic")} className={activeClass(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}>
+                            <button key="italic" data-tool-id="italic" type="button" aria-label="Italic" aria-pressed={editor.isActive("italic")} className={activeClass(editor.isActive("italic"))} onClick={() => editor.chain().focus().toggleItalic().run()}>
                               <ItalicIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "underline":
                           return (
-                            <button key="underline" type="button" aria-label="Underline" aria-pressed={editor.isActive("underline")} className={activeClass(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}>
+                            <button key="underline" data-tool-id="underline" type="button" aria-label="Underline" aria-pressed={editor.isActive("underline")} className={activeClass(editor.isActive("underline"))} onClick={() => editor.chain().focus().toggleUnderline().run()}>
                               <UnderlineIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "strike":
                           return (
-                            <button key="strike" type="button" aria-label="Strikethrough" aria-pressed={editor.isActive("strike")} className={activeClass(editor.isActive("strike"))} onClick={() => editor.chain().focus().toggleStrike().run()}>
+                            <button key="strike" data-tool-id="strike" type="button" aria-label="Strikethrough" aria-pressed={editor.isActive("strike")} className={activeClass(editor.isActive("strike"))} onClick={() => editor.chain().focus().toggleStrike().run()}>
                               <StrikethroughIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "highlight":
                           return (
-                            <button key="highlight" type="button" aria-label="Highlight" title={`Highlight ${editor.isActive("highlight") ? "off" : "with last colour"}`} aria-pressed={editor.isActive("highlight")} className={activeClass(editor.isActive("highlight"))} onClick={() => {
-                              if (editor.isActive("highlight")) editor.chain().focus().unsetMark("highlight").run();
-                              else if (bubbleLayout.colors.highlight === "#f2c94c") editor.chain().focus().toggleHighlight().run();
-                              else editor.chain().focus().setMark("highlight", { color: bubbleLayout.colors.highlight }).run();
-                            }}>
-                              <span className="relative">
-                                <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
-                                <span className="absolute -bottom-1 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full" style={{ backgroundColor: bubbleLayout.colors.highlight }} />
-                              </span>
-                            </button>
+                            <div key="highlight" data-tool-id="highlight" className="flex items-center">
+                              <button
+                                type="button"
+                                aria-label="Highlight"
+                                title="Highlight with last colour"
+                                aria-pressed={editor.isActive("highlight")}
+                                className={activeClass(editor.isActive("highlight"))}
+                                onClick={() => {
+                                  if (editor.isActive("highlight")) {
+                                    editor.chain().focus().unsetMark("highlight").run();
+                                  } else if (bubbleLayout.colors.highlight === "#f2c94c") {
+                                    editor.chain().focus().toggleHighlight().run();
+                                  } else {
+                                    editor.chain().focus().setMark("highlight", { color: bubbleLayout.colors.highlight }).run();
+                                  }
+                                }}
+                              >
+                                <span className="relative">
+                                  <HighlightIcon className="w-4 h-4 stroke-[1.7]" />
+                                  <span className="absolute -bottom-1 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full" style={{ backgroundColor: bubbleLayout.colors.highlight }} />
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Choose highlight colour"
+                                title="Choose highlight colour"
+                                className="flex h-7 w-4 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-muted hover:text-text"
+                                onClick={(event) => {
+                                  const rect = event.currentTarget.getBoundingClientRect();
+                                  openHighlightPopoverRef.current?.({ x: rect.left, y: rect.bottom });
+                                }}
+                              >
+                                <ChevronDownIcon className="w-3 h-3 stroke-[1.8]" />
+                              </button>
+                            </div>
                           );
                         case "text-color":
                           return (
-                            <button key="text-color" type="button" aria-label="Text colour" aria-expanded={bubblePanel === "text-color"} className={activeClass(editor.isActive("textStyle"))} onClick={() => setBubblePanel((value) => value === "text-color" ? null : "text-color")}>
+                            <button key="text-color" data-tool-id="text-color" type="button" aria-label="Text colour" aria-expanded={bubblePanel === "text-color"} className={activeClass(editor.isActive("textStyle"))} onClick={() => setBubblePanel((value) => value === "text-color" ? null : "text-color")}>
                               <span className="relative">
                                 <TextColorIcon className="w-4 h-4 stroke-[1.7]" />
                                 <span className="absolute -bottom-1 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full" style={{ backgroundColor: editor.getAttributes("textStyle").color ?? bubbleLayout.colors.text }} />
@@ -4018,32 +4046,32 @@ export function Editor({
                           );
                         case "link":
                           return (
-                            <button key="link" type="button" aria-label="Link" className={activeClass(editor.isActive("link"))} onClick={() => handleAddLink()}>
+                            <button key="link" data-tool-id="link" type="button" aria-label="Link" className={activeClass(editor.isActive("link"))} onClick={() => handleAddLink()}>
                               <LinkIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "h1":
                           return (
-                            <button key="h1" type="button" aria-label="Heading 1" aria-pressed={editor.isActive("heading", { level: 1 })} className={cn(buttonClass, "text-[11px] font-semibold", editor.isActive("heading", { level: 1 }) && "text-accent")} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
+                            <button key="h1" data-tool-id="h1" type="button" aria-label="Heading 1" aria-pressed={editor.isActive("heading", { level: 1 })} className={cn(buttonClass, "text-[11px] font-semibold", editor.isActive("heading", { level: 1 }) && "text-accent")} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>
                               H1
                             </button>
                           );
                         case "comment":
                           return (
-                            <button key="comment" type="button" aria-label="Comment on selection" className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text transition-colors hover:bg-bg-muted" onClick={() => openCommentFromSelectionRef.current?.()}>
+                            <button key="comment" data-tool-id="comment" type="button" aria-label="Comment on selection" className="flex h-7 items-center gap-1 rounded px-2 text-xs font-medium text-text transition-colors hover:bg-bg-muted" onClick={() => openCommentFromSelectionRef.current?.()}>
                               <CommentIcon className="w-3.5 h-3.5 stroke-[1.8]" />
                               Comment
                             </button>
                           );
                         case "font-decrease":
                           return (
-                            <button key="font-decrease" type="button" aria-label="Decrease font size" title="Decrease font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(-1)}>
+                            <button key="font-decrease" data-tool-id="font-decrease" type="button" aria-label="Decrease font size" title="Decrease font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(-1)}>
                               <FontDecreaseIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
                         case "font-increase":
                           return (
-                            <button key="font-increase" type="button" aria-label="Increase font size" title="Increase font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(1)}>
+                            <button key="font-increase" data-tool-id="font-increase" type="button" aria-label="Increase font size" title="Increase font size" className={buttonClass} onClick={() => adjustFontSizeRef.current?.(1)}>
                               <FontIncreaseIcon className="w-4 h-4 stroke-[1.7]" />
                             </button>
                           );
@@ -4051,6 +4079,7 @@ export function Editor({
                           return null;
                       }
                     })}
+                    </div>
                     <button
                       type="button"
                       aria-label="More formatting tools"

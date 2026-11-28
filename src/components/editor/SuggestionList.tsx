@@ -17,7 +17,10 @@ interface SuggestionListProps<T> {
   command: (item: T) => void;
   itemKey: (item: T) => string;
   renderItem: (item: T, isSelected: boolean) => ReactNode;
+  header?: ReactNode;
   footer?: ReactNode;
+  /** Optional tool id for drag-and-drop reordering. */
+  itemId?: (item: T) => string;
   emptyText?: string;
   width?: string;
   listboxLabel?: string;
@@ -29,7 +32,9 @@ function SuggestionListInner<T>(
     command,
     itemKey,
     renderItem,
+    header,
     footer,
+    itemId,
     emptyText = "No results",
     width = "w-64",
     listboxLabel = "Suggestions",
@@ -74,11 +79,13 @@ function SuggestionListInner<T>(
     return (
       <div
         className={cn(
-          "bg-bg border border-border rounded-lg shadow-lg p-2",
+          "tool-popover bg-bg border border-border rounded-lg shadow-lg p-1.5",
           width,
         )}
       >
+        {header}
         <div className="text-sm text-text-muted px-3 py-2">{emptyText}</div>
+        {footer}
       </div>
     );
   }
@@ -93,10 +100,13 @@ function SuggestionListInner<T>(
         width,
       )}
     >
+      {header}
       {items.map((item, index) => (
         <div
           key={itemKey(item)}
           data-index={index}
+          data-tool-id={itemId?.(item)}
+          draggable={Boolean(itemId)}
           role="option"
           aria-selected={selectedIndex === index}
           tabIndex={-1}

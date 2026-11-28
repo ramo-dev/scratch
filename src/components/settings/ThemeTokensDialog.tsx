@@ -208,6 +208,16 @@ export function ThemeTokensDialog({
     updateThemeToken(mode, token, value);
   };
 
+  const handleApply = async () => {
+    if (tab === "paste" && pasted.trim()) {
+      await handleImport();
+      return;
+    }
+    // Re-apply the active tokens so the bridged variables are rebuilt without
+    // needing to reset custom colours first.
+    await applyThemeTokens(themeTokens, themeTokenPresetId);
+  };
+
   const activeTokens = themeTokens?.[mode] ?? {};
 
   return (
@@ -278,7 +288,7 @@ export function ThemeTokensDialog({
                 onChange={(event) => setPasted(event.target.value)}
                 placeholder={":root {\n  --background: oklch(0.985 0 0);\n  --foreground: oklch(0.205 0 0);\n}\n\n.dark {\n  --background: oklch(0 0 0);\n}"}
                 spellCheck={false}
-                className="h-56 w-full resize-none rounded-md border border-border bg-bg-secondary p-2.5 font-mono text-[11px] leading-relaxed text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-72 min-h-48 w-full resize-y rounded-md border border-border bg-bg-secondary p-2.5 font-mono text-[11px] leading-relaxed text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
               {error && <p className="text-xs text-red-500">{error}</p>}
               {summary && <p className="text-xs text-emerald-600 dark:text-emerald-400">{summary}</p>}
@@ -365,6 +375,42 @@ export function ThemeTokensDialog({
                 Values accept any CSS colour (oklch, hsl, rgb, hex). The colour input writes hex;
                 the text field keeps whatever you paste.
               </p>
+              <div className="border-t border-border pt-3">
+                <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-text-muted">
+                  Shape &amp; elevation
+                </div>
+                <div className="space-y-2">
+                  {[
+                    { token: "--radius", label: "Radius" },
+                    { token: "--shadow-sm", label: "Small shadow" },
+                    { token: "--shadow-md", label: "Medium shadow" },
+                    { token: "--shadow-lg", label: "Large shadow" },
+                  ].map(({ token, label }) => (
+                    <div key={token} className="flex items-center gap-2">
+                      <label
+                        className="w-36 shrink-0 text-sm text-text"
+                        htmlFor={`token-${token}`}
+                      >
+                        {label}
+                      </label>
+                      <input
+                        id={`token-${token}`}
+                        value={activeTokens[token] ?? ""}
+                        onChange={(event) =>
+                          handleColourChange(token, event.target.value)
+                        }
+                        placeholder={
+                          token === "--radius"
+                            ? "0.625rem"
+                            : "0 1px 2px rgb(0 0 0 / 0.05)"
+                        }
+                        spellCheck={false}
+                        className="min-w-0 flex-1 rounded-md border border-border bg-bg-secondary px-2 py-1 font-mono text-[11px] text-text outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -448,6 +494,36 @@ export function ThemeTokensDialog({
         <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
           <Button size="sm" variant="outline" onClick={onClose}>
             Done
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+        <span className="text-xs text-text-muted">
+          {counts
+            ? `${themeTokens?.light ? Object.keys(themeTokens.light).length : 0} light · ${
+                themeTokens?.dark ? Object.keys(themeTokens.dark).length : 0
+              } dark tokens`
+            : "Built-in Scratch theme"}
+        </span>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void clearThemeTokens()}
+            disabled={!themeTokens}
+          >
+            Reset
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => void handleApply()}
+            disabled={
+              tab === "paste" ? !pasted.trim() : !themeTokens
+            }
+          >
+            Apply
           </Button>
         </div>
       </div>

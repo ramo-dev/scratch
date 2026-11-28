@@ -320,6 +320,7 @@ export const SlashCommand = Extension.create({
                 props: {
                   items: props.items,
                   command: props.command,
+                  editor: props.editor,
                 },
                 editor: props.editor,
               });
@@ -349,6 +350,7 @@ export const SlashCommand = Extension.create({
               component?.updateProps({
                 items: props.items,
                 command: props.command,
+                editor: props.editor,
               });
 
               popup?.setProps({

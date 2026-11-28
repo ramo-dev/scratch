@@ -107,7 +107,11 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
 - Theme tokens: Appearance → **Theme tokens** → **Import tokens…** accepts a shadcn/tweakcn block
   (`:root` + `.dark` custom properties); at-rules are ignored. Tokens persist as presets in
   `settings.themeTokens` / `themeTokenPresets`, are injected via `<style id="scratch-theme-tokens">`,
-  and bridge onto Scratch's `--color-*` variables. `src/lib/themeTokens.ts` owns parsing/serialising.
+  and bridge onto Scratch's `--color-*`, `--radius-*` and `--shadow-*` variables, so the whole token
+  block (colours, radius, elevation) is embedded. Applying tokens overrides custom colour overrides
+  immediately (no reset needed); the dialog has a persistent footer **Apply** button, a resizable
+  token textarea, and live Radius/Shadow fields in its Colours tab. Font tokens are a later step.
+  `src/lib/themeTokens.ts` owns parsing/serialising.
 - Note titles are derived from the first markdown heading/preview with inline HTML and markdown
   formatting stripped (`extract_title`/`strip_markdown` in `crates/scratch-core`), so underlined or
   coloured headings never leak `<u>`/`<span>` into the sidebar.
@@ -133,19 +137,22 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   text colours persist in `settings.editorLayout.colors`. Alignment tools are available in the popover
   and start outside the toolbar (`DEFAULT_HIDDEN`) so adding them is discoverable.
 - Selection popover: shows bold, italic, underline, strikethrough, highlight, text colour, link and H1
-  by default; **More** opens an in-popover list to add/remove tools live (Comment and font sizes are
-  opt-in). Tools keep the selection, Esc collapses it and hides the popover.
-- Slash menu: listbox with filtered results, active option and result-count announcements; **More
-  tools** expands an icon checklist with per-command add/remove and a **Done** button, and the list
-  updates live. It closes when nothing matches.
+  by default; highlight is a split control (last colour + palette chevron using the same swatch
+  palette as the toolbar). Tools drag-reorder in place. **More** opens an in-popover list to add/remove
+  tools live (Comment and font sizes are opt-in). Tools keep the selection, Esc collapses it and hides
+  the popover.
+- Slash menu: listbox with a focused **search field**, filtered results, active option and
+  result-count announcements; commands drag-reorder in place. **More tools** expands an icon checklist
+  with per-command add/remove and a **Done** button, and the list updates live. It closes when no
+  editor-query match remains; Esc closes it.
 - Workspace title: hover the sidebar header and click the pencil to rename the workspace; it
   persists as `settings.workspaceName` and sits before the focused-folder breadcrumb.
 - Dialog overlays use a dark translucent scrim (`bg-black/70`) so light theme no longer washes out.
 - Motion: tool popovers/menus fade+scale in ~140ms and tiles/reorders animate only opacity/transform;
   `prefers-reduced-motion` disables the movement. Drag markers are inset accent rules, not layout shifts.
-- Folder focus: clicking a folder row focuses it (subtle inset accent ring, breadcrumb in the
-  sidebar header); when a note inside the folder is selected the selection owns the accent so the
-  two highlights never overlap. and expands it; the chevron collapses/expands without changing focus. New notes
+- Folder focus: a single click on a folder row both focuses it (subtle inset accent ring, breadcrumb
+  in the sidebar header) and opens/closes it — there is no separate chevron hit target. When a note
+  inside the folder is selected the selection owns the accent so highlights never overlap. New notes
   and folders are created inside the focused folder; clicking the header/root breadcrumb focuses the
   root again. The focus is tri-state (`null` = follow the selected note, `""` = root).
 - Heading anchors: hovering a heading fades in a subtle right-side `#` (smooth opacity/translate

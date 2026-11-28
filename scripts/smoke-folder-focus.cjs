@@ -14,11 +14,14 @@ const breadcrumb=async(p)=>p.evaluate(()=>{const btn=Array.from(document.querySe
   await p.goto(BASE,{waitUntil:"networkidle"}); await p.waitForTimeout(1800);
   const initial=await breadcrumb(p);
 
-  // 1. focus folder by clicking its name
-  await p.getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(600);
+  // 1. focus folder by clicking its name (a click also toggles open/close)
+  await p.locator("[data-folder-tree]").getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(500);
+  if ((await p.locator("[data-folder-tree]").getByText("Arch note",{exact:false}).count()) === 0) {
+    await p.locator("[data-folder-tree]").getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(500);
+  }
   const afterFocus=await breadcrumb(p);
   const highlighted=await p.evaluate(()=>!!Array.from(document.querySelectorAll('[data-folder-tree] div[role="button"]')).find(r=>r.className.includes("ring-accent/30")));
-  const archNoteVisible=await p.getByText("Arch note",{exact:false}).count();
+  const archNoteVisible=await p.locator("[data-folder-tree]").getByText("Arch note",{exact:false}).count();
 
   // 2. new note lands in focused folder
   await p.getByLabel("New Note or Folder").click(); await p.waitForTimeout(250);
@@ -45,13 +48,13 @@ const breadcrumb=async(p)=>p.evaluate(()=>{const btn=Array.from(document.querySe
   const rootNew=notes2.find(n=>n.title==="Untitled" && !n.folder);
   const rootTarget=rootNew?rootNew.folder:null;
 
-  // 5. chevron collapses without changing focus; row click re-expands + focuses
-  await p.getByLabel("Collapse folder").first().click(); await p.waitForTimeout(500);
+  // 5. one click toggles open/close (and keeps the folder focused)
+  await p.locator("[data-folder-tree]").getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(500);
   const afterChevron=await breadcrumb(p);
-  const hidden=await p.getByText("Arch note",{exact:false}).count();
-  await p.getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(500);
+  const hidden=await p.locator("[data-folder-tree]").getByText("Arch note",{exact:false}).count();
+  await p.locator("[data-folder-tree]").getByText("arch",{exact:true}).first().click(); await p.waitForTimeout(500);
   const afterReopen=await breadcrumb(p);
-  const visibleAgain=await p.getByText("Arch note",{exact:false}).count();
+  const visibleAgain=await p.locator("[data-folder-tree]").getByText("Arch note",{exact:false}).count();
 
   await b.close();
   for (const n of await api("list_notes")) await api("delete_note",{id:n.id}).catch(()=>{});
@@ -68,8 +71,8 @@ const breadcrumb=async(p)=>p.evaluate(()=>{const btn=Array.from(document.querySe
   if (!/arch\/child/.test(afterChild||"")) failures.push("new subfolder not focused: "+afterChild);
   if (rootBreadcrumb!=="Notes") failures.push("root clear: "+rootBreadcrumb);
   if (rootTarget!=="") failures.push("root new note folder: "+JSON.stringify(rootTarget));
-  if (afterChevron!=="Notes") failures.push("chevron changed focus: "+afterChevron);
-  if (hidden) failures.push("chevron did not collapse");
+  if (!/arch/.test(afterChevron||"")) failures.push("folder click did not focus while collapsing: "+afterChevron);
+  if (hidden) failures.push("click did not collapse folder");
   if (afterReopen!=="Notes / arch") failures.push("reopen focus: "+afterReopen);
   if (!visibleAgain) failures.push("row click did not expand");
   if (errors.length) failures.push("errors: "+errors.slice(0,3).join(" | "));

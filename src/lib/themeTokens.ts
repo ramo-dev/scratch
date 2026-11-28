@@ -135,10 +135,20 @@ export function tokensToCss(tokens: ThemeTokenSet): string {
       bridge["--color-selection"] = "color-mix(in oklab, var(--primary) 35%, transparent)";
     }
     if (source["--radius"]) {
-      bridge["--radius-sm"] = "calc(var(--radius) - 4px)";
-      bridge["--radius-md"] = "calc(var(--radius) - 2px)";
-      bridge["--radius-lg"] = "var(--radius)";
-      bridge["--radius-xl"] = "calc(var(--radius) + 4px)";
+      const radius = "var(--radius)";
+      bridge["--radius-xs"] = `calc(${radius} - 6px)`;
+      bridge["--radius-sm"] = `calc(${radius} - 4px)`;
+      bridge["--radius-md"] = `calc(${radius} - 2px)`;
+      bridge["--radius-lg"] = radius;
+      bridge["--radius-xl"] = `calc(${radius} + 4px)`;
+      bridge["--radius-2xl"] = `calc(${radius} + 8px)`;
+    }
+    // shadcn/tweakcn shadow tokens map 1:1 to Tailwind v4 shadow variables.
+    for (const shadow of [
+      "--shadow-2xs", "--shadow-xs", "--shadow-sm", "--shadow-md",
+      "--shadow-lg", "--shadow-xl", "--shadow-2xl", "--shadow",
+    ]) {
+      if (source[shadow]) bridge[shadow] = `var(${shadow})`;
     }
     for (const [name, value] of Object.entries(bridge)) {
       declarations.push(`${name}: ${value};`);

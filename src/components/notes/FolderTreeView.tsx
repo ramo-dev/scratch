@@ -526,12 +526,12 @@ const FolderItemComponent = memo(function FolderItem({
   const isFolderFocused =
     focusedFolder === folder.path && !containsSelectedNote(folder);
 
-  // Clicking a folder focuses it (so new notes/folders land inside) and expands
-  // it; collapsing is done from the chevron so focusing never hides contents.
+  // A single click both focuses the folder (so new notes/folders land inside)
+  // and opens/closes it — no separate chevron hit target.
   const handleRowClick = useCallback(() => {
     onFolderFocus(folder.path);
-    if (isCollapsed) onToggleCollapse(folder.path);
-  }, [folder.path, isCollapsed, onFolderFocus, onToggleCollapse]);
+    onToggleCollapse(folder.path);
+  }, [folder.path, onFolderFocus, onToggleCollapse]);
 
   const {
     attributes,
@@ -573,22 +573,16 @@ const FolderItemComponent = memo(function FolderItem({
             role="button"
             tabIndex={-1}
           >
-            <button
-              type="button"
-              aria-label={isCollapsed ? "Expand folder" : "Collapse folder"}
-              tabIndex={-1}
-              className="-ml-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted/60 hover:bg-bg-muted hover:text-text"
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleCollapse(folder.path);
-              }}
+            <span
+              aria-hidden="true"
+              className="-ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-text-muted/60"
             >
               {isCollapsed ? (
                 <ChevronRightIcon className="w-4 h-4 stroke-[1.6]" />
               ) : (
                 <ChevronDownIcon className="w-4 h-4 stroke-[1.6]" />
               )}
-            </button>
+            </span>
             <span className="text-sm text-text-muted truncate">
               {folder.name}
             </span>
