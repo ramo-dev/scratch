@@ -57,6 +57,7 @@ import {
   getMarkdownBlockOffsets,
 } from "./helpers/markdownBlocks";
 import { expandRangeToWords } from "./helpers/textRange";
+import { normalizePastedMarkdown } from "./helpers/markdownPaste";
 import {
   focusAndSelectTitle,
   formatDateTime,
@@ -1251,9 +1252,11 @@ export function Editor({
           }
         }
 
-        // Handle markdown text paste
-        const text = clipboardData.getData("text/plain");
-        if (!text) return false;
+        // Handle markdown text paste. Rendered/HTML clipboard sources often
+        // double-space every line; tighten those constructs before parsing.
+        const rawText = clipboardData.getData("text/plain");
+        if (!rawText) return false;
+        const text = normalizePastedMarkdown(rawText);
 
         // Bare Mermaid diagram (copied body without ``` fences) → wrap it in a
         // mermaid code block so it renders. Inside an existing code block the
@@ -2189,7 +2192,7 @@ export function Editor({
       const manager = editor.storage.markdown?.manager;
       if (manager) {
         try {
-          const parsed = manager.parse(sourceContent);
+          const parsed = manager.parse(normalizePastedMarkdown(sourceContent));
           editor.commands.setContent(parsed);
         } catch {
           editor.commands.setContent(sourceContent);

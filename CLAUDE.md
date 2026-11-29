@@ -45,6 +45,8 @@ export CARGO_HOME=$PWD/.cargo-home
   rebuilt `dist/` is picked up on the next refresh instead of running a stale bundle.
 - Toolbar/slash/selection tool customisation + keyboard reorder: `node scripts/smoke-tools.cjs`.
 - Drawings/diagrams insert/edit/reload: `node scripts/smoke-drawing.cjs`.
+- Double-spaced AI/HTML clipboard paste (headings, GFM tables, task lists, code fences):
+  `node scripts/smoke-paste.cjs`.
 - Canvas library, sidebar toggle and shared refs: `node scripts/smoke-canvas.cjs`.
 - Editor formatting round-trip: `node scripts/smoke-editor.cjs` against a local
   `scratch-server` on `:8793` (rebuild `dist/` first).
@@ -79,6 +81,12 @@ standard markdown:
 | flow diagram | fenced ` ```flow ` JSON (`{ nodes, edges }`, React Flow) |
 | standalone canvas reference | `:::canvas {#id} :::` (shared with the canvas library) |
 | mermaid diagram | standard fenced block ` ```mermaid ` (rendered theme-aware via `beautiful-mermaid`; bare diagrams pasted from the clipboard are auto-wrapped) |
+
+Paste: rendered AI/HTML copies often arrive with a blank line between every visual line. That
+breaks GFM tables, task lists and fenced code because Markdown sees the blanks as block
+separators. `editor/helpers/markdownPaste.ts` detects that shape and tightens only those
+constructs before parsing (also applied when toggling from source mode). Normal single-spaced
+markdown is left untouched.
 
 Keep the `@tiptap/*` package versions aligned (they are all `^3.35.0`). A mismatched
 `@tiptap/markdown` (3.20 with core 3.35) mis-parsed an ordered list followed by a bullet list,
