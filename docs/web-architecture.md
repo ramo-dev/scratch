@@ -139,7 +139,7 @@ Environment for every cargo command on this host (the default `~/.cargo` is read
 
 ```bash
 export PATH=$HOME/.cargo/bin:$PATH
-export CARGO_HOME=.cargo-home
+export CARGO_HOME=$PWD/.cargo-home
 ```
 
 Build: `cargo build -p scratch-server --release`

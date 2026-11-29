@@ -38,7 +38,7 @@ target/
 .cargo-home/
 .build/
 .probe/
-data/
+/data/
 
 # Local tooling caches / unrelated local experiments
 .npm-cache/
