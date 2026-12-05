@@ -37,6 +37,7 @@ import { FolderNameDialog } from "../notes/FolderNameDialog";
 
 interface SidebarProps {
   onOpenSettings?: () => void;
+  onOpenCalendar?: () => void;
 }
 
 /**
@@ -76,7 +77,7 @@ function RootDropTarget({
   );
 }
 
-export function Sidebar({ onOpenSettings }: SidebarProps) {
+export function Sidebar({ onOpenSettings, onOpenCalendar }: SidebarProps) {
   const {
     createNote,
     createFolder,
@@ -635,8 +636,18 @@ export function Sidebar({ onOpenSettings }: SidebarProps) {
         )}
       </div>
 
-      {/* Footer with git status, commit, and settings */}
-      <Footer onOpenSettings={onOpenSettings} />
+      {/* Footer with git status, commit, calendar and settings */}
+      <Footer
+        onOpenCalendar={
+          onOpenCalendar
+            ? () => {
+                if (mode === "canvases") setMode("notes");
+                onOpenCalendar();
+              }
+            : undefined
+        }
+        onOpenSettings={onOpenSettings}
+      />
 
       {/* Folder name dialog */}
       <FolderNameDialog

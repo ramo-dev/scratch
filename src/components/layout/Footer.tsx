@@ -1,4 +1,5 @@
 import { useCallback, memo } from "react";
+import { RiCalendarLine } from "@remixicon/react";
 import { toast } from "sonner";
 import { useGit } from "../../context/GitContext";
 import { capabilities } from "../../lib/capabilities";
@@ -16,9 +17,13 @@ import { mod, isMac } from "../../lib/platform";
 
 interface FooterProps {
   onOpenSettings?: () => void;
+  onOpenCalendar?: () => void;
 }
 
-export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
+export const Footer = memo(function Footer({
+  onOpenSettings,
+  onOpenCalendar,
+}: FooterProps) {
   const {
     status,
     isLoading,
@@ -168,7 +173,17 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
   // When there's no git content, show a floating settings button
   if (!hasGitFooterContent) {
     return (
-      <div className="absolute bottom-3 right-3">
+      <div className="absolute bottom-3 right-3 flex items-center gap-1">
+        {onOpenCalendar && (
+          <IconButton
+            aria-label="Calendar"
+            onClick={onOpenCalendar}
+            title="Calendar"
+            className="rounded-lg bg-sidebar border border-border hover:bg-bg-muted backdrop-blur-sm w-8 h-8"
+          >
+            <RiCalendarLine className="w-4.5 h-4.5" />
+          </IconButton>
+        )}
         <IconButton
           onClick={onOpenSettings}
           title={`Settings (${mod}${isMac ? "" : "+"}, to toggle)`}
@@ -225,6 +240,15 @@ export const Footer = memo(function Footer({ onOpenSettings }: FooterProps) {
               ) : (
                 <GitCommitIcon className="w-4.5 h-4.5 stroke-[1.5]" />
               )}
+            </IconButton>
+          )}
+          {onOpenCalendar && (
+            <IconButton
+              aria-label="Calendar"
+              onClick={onOpenCalendar}
+              title="Calendar"
+            >
+              <RiCalendarLine className="w-4.5 h-4.5" />
             </IconButton>
           )}
           <IconButton

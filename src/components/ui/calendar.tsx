@@ -9,6 +9,7 @@ import {
 import {
   createContext,
   memo,
+  type MouseEvent,
   type ReactNode,
   useContext,
   useMemo,
@@ -203,7 +204,7 @@ export const CalendarBody = ({ features, children }: CalendarBodyProps) => {
 export type CalendarItemProps = {
   feature: Feature;
   className?: string;
-  onClick?: (feature: Feature) => void;
+  onClick?: (feature: Feature, event: MouseEvent<HTMLButtonElement>) => void;
 };
 
 export const CalendarItem = memo(
@@ -214,7 +215,7 @@ export const CalendarItem = memo(
         onClick && "cursor-pointer hover:bg-accent/10",
         className,
       )}
-      onClick={onClick ? () => onClick(feature) : undefined}
+      onClick={onClick ? (event) => onClick(feature, event) : undefined}
       title={`${feature.name} · ${feature.status.name}`}
       type="button"
     >

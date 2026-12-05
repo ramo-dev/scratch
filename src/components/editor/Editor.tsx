@@ -66,7 +66,6 @@ import {
   normalizeUrl,
 } from "./helpers/editorUtils";
 import { CanvasPicker } from "../canvas/CanvasPicker";
-import { NotesCalendar } from "../calendar/NotesCalendar";
 import { CommentPopover, type CommentAnchor } from "./CommentPopover";
 import { HighlightPopover } from "./HighlightPopover";
 import {
@@ -2343,7 +2342,7 @@ export function Editor({
       );
     }
 
-    // Folder mode: mascot + writing calendar for the empty workspace.
+    // Folder mode: show empty state with "New Note" button
     return (
       <div className="flex-1 flex flex-col bg-bg">
         {/* Drag region */}
@@ -2353,47 +2352,44 @@ export function Editor({
             data-tauri-drag-region
           ></div>
         )}
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-8 px-6 py-8 lg:flex-row lg:items-center lg:gap-10">
-            <div className="text-center text-text-muted select-none lg:w-[36%] lg:shrink-0">
-              <div
-                role="img"
-                aria-label="Note"
-                className="w-32 aspect-square mx-auto mb-1"
-                style={{
-                  backgroundColor: "var(--color-text)",
-                  WebkitMaskImage: "url(/note-dark.png)",
-                  WebkitMaskSize: "contain",
-                  WebkitMaskRepeat: "no-repeat",
-                  WebkitMaskPosition: "center",
-                  maskImage: "url(/note-dark.png)",
-                  maskSize: "contain",
-                  maskRepeat: "no-repeat",
-                  maskPosition: "center",
-                }}
-              />
-              <h1 className="text-2xl text-text font-serif mb-1 tracking-[-0.01em]">
-                What's on your mind?
-              </h1>
-              <p className="text-sm">
-                Pick up where you left off, or start something new
-              </p>
-              {createNote && (
-                <Button
-                  onClick={createNote}
-                  variant="secondary"
-                  size="md"
-                  className="mt-4"
-                >
-                  New Note{" "}
-                  <span className="text-text-muted ml-1">
-                    {mod}
-                    {isMac ? "" : "+"}N
-                  </span>
-                </Button>
-              )}
-            </div>
-            <NotesCalendar className="lg:w-[64%]" />
+        <div className="flex-1 flex items-center justify-center pb-8">
+          <div className="text-center text-text-muted select-none">
+            <div
+              role="img"
+              aria-label="Note"
+              className="w-42 aspect-square mx-auto mb-1"
+              style={{
+                backgroundColor: "var(--color-text)",
+                WebkitMaskImage: "url(/note-dark.png)",
+                WebkitMaskSize: "contain",
+                WebkitMaskRepeat: "no-repeat",
+                WebkitMaskPosition: "center",
+                maskImage: "url(/note-dark.png)",
+                maskSize: "contain",
+                maskRepeat: "no-repeat",
+                maskPosition: "center",
+              }}
+            />
+            <h1 className="text-2xl text-text font-serif mb-1 tracking-[-0.01em] ">
+              What's on your mind?
+            </h1>
+            <p className="text-sm">
+              Pick up where you left off, or start something new
+            </p>
+            {createNote && (
+              <Button
+                onClick={createNote}
+                variant="secondary"
+                size="md"
+                className="mt-4"
+              >
+                New Note{" "}
+                <span className="text-text-muted ml-1">
+                  {mod}
+                  {isMac ? "" : "+"}N
+                </span>
+              </Button>
+            )}
           </div>
         </div>
       </div>

@@ -33,8 +33,21 @@ const check = (condition, message) => {
   await page.goto(BASE, { waitUntil: "networkidle" });
   await page.waitForTimeout(2000);
 
+  check(
+    (await page.locator('[aria-label="Notes calendar"]').count()) === 0,
+    "calendar should not be side-by-side with the mascot page",
+  );
+  await page.getByRole("button", { name: "Calendar" }).click();
+  await page.waitForTimeout(700);
+  check(
+    (await page.getByText("Notes by the day you last edited them").count()) === 1,
+    "calendar page header did not open",
+  );
+  check(
+    (await page.getByText("Your writing calendar").count()) === 1,
+    "calendar page missing from the dedicated view",
+  );
   const calendar = page.locator('[aria-label="Notes calendar"]');
-  check((await calendar.count()) === 1, "calendar missing from empty view");
   const items = calendar.locator("button[title]");
   check((await items.count()) >= 3, "notes not rendered on the calendar");
   check(
@@ -47,9 +60,17 @@ const check = (condition, message) => {
   const dialog = page.locator('[role="dialog"]');
   check((await dialog.count()) === 1, "note preview popover did not open");
   check(
-    (await page.locator(".backdrop-blur-md").count()) === 1,
+    (await page
+      .locator('div[class*="fixed"][class*="backdrop-blur-sm"]')
+      .count()) === 1,
     "preview is missing the blurred backdrop",
   );
+  const box = await dialog.boundingBox();
+  const centered =
+    !!box &&
+    Math.abs(box.x + box.width / 2 - 1440 / 2) < 40 &&
+    Math.abs(box.y + box.height / 2 - 1000 / 2) < 40;
+  check(!centered, "preview is still rendered as a centered dialog");
   check(
     (await dialog.getByText("A few thoughts.").count()) >= 1,
     "preview did not load note content",
@@ -67,7 +88,14 @@ const check = (condition, message) => {
   await page.waitForTimeout(500);
   await dialog.getByRole("button", { name: /Open note/ }).click();
   await page.waitForTimeout(1200);
-  check((await page.locator(".ProseMirror").count()) === 1, "Open note did not open the editor");
+  check(
+    (await page.locator(".ProseMirror").count()) === 1,
+    "Open note did not open the editor",
+  );
+  check(
+    (await page.getByText("Your writing calendar").count()) === 0,
+    "calendar page did not close after opening a note",
+  );
 
   await browser.close();
   const messages = [...fails, ...errors];

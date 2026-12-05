@@ -215,12 +215,14 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   inside the folder is selected the selection owns the accent so highlights never overlap. New notes
   and folders are created inside the focused folder; clicking the header/root breadcrumb focuses the
   root again. The focus is tri-state (`null` = follow the selected note, `""` = root).
-- Empty view: when no note is selected, the mascot / **New Note** shortcut sits beside a
-  **writing calendar** of the current month. Notes are placed on the day of their `modified`
-  timestamp (the app stores Unix seconds); clicking one opens a scrollable preview popover with a
-  blurred backdrop, and **Open note** selects it in the editor. Month/year navigation and the
-  selected preview live in `src/stores/calendarStore.ts` (zustand); calendar chrome uses
-  `@remixicon/react` icons and Scratch `--color-*` tokens so it follows the theme system.
+- Empty view: when no note is selected, the mascot page is the dedicated starter page with the
+  **New Note** shortcut. The calendar is a separate page, opened by the calendar icon in the sidebar
+  footer next to Settings; it is not shown side-by-side with the mascot. Notes are placed on the day
+  of their `modified` timestamp (the app stores Unix seconds). Clicking a note opens an anchored,
+  scrollable popover with a blurred backdrop and **Open note**; the card is positioned next to the
+  clicked day rather than as a centered dialog. Month/year state lives in
+  `src/stores/calendarStore.ts` (zustand); calendar chrome uses `@remixicon/react` icons and
+  Scratch `--color-*` tokens so it follows the theme system.
 - Folder expansion: a fresh mount starts with folders **collapsed**, except ancestors of the focused
   folder or selected note (so the active context stays visible). Expansion/collapse persists in
   `scratch:collapsedFolders:v2`; a legacy empty `scratch:collapsedFolders` value (written by the old
