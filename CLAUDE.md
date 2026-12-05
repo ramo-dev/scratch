@@ -57,6 +57,7 @@ export CARGO_HOME=$PWD/.cargo-home
 - Table picker custom sizes: `node scripts/smoke-table-picker.cjs`.
 - Folder focus / creation targeting: `node scripts/smoke-folder-focus.cjs`.
 - Folder collapse defaults/persistence/migration: `node scripts/smoke-folders.cjs`.
+- Empty-view writing calendar + note preview popover: `node scripts/smoke-calendar.cjs`.
 - Full formatting round-trip (nested marks, text colour, sup/sub, comments, callouts, tables):
   `node scripts/smoke-formats.cjs`.
 
@@ -214,6 +215,12 @@ crate (`cargo check` + `cargo clippy`), and the web backend (`cargo test -p scra
   inside the folder is selected the selection owns the accent so highlights never overlap. New notes
   and folders are created inside the focused folder; clicking the header/root breadcrumb focuses the
   root again. The focus is tri-state (`null` = follow the selected note, `""` = root).
+- Empty view: when no note is selected, the mascot / **New Note** shortcut sits beside a
+  **writing calendar** of the current month. Notes are placed on the day of their `modified`
+  timestamp (the app stores Unix seconds); clicking one opens a scrollable preview popover with a
+  blurred backdrop, and **Open note** selects it in the editor. Month/year navigation and the
+  selected preview live in `src/stores/calendarStore.ts` (zustand); calendar chrome uses
+  `@remixicon/react` icons and Scratch `--color-*` tokens so it follows the theme system.
 - Folder expansion: a fresh mount starts with folders **collapsed**, except ancestors of the focused
   folder or selected note (so the active context stays visible). Expansion/collapse persists in
   `scratch:collapsedFolders:v2`; a legacy empty `scratch:collapsedFolders` value (written by the old
