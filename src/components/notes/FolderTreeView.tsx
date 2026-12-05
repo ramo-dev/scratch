@@ -40,7 +40,8 @@ import {
 import * as notesService from "../../services/notes";
 import type { FolderNode, NoteMetadata, Settings } from "../../types/note";
 
-const STORAGE_KEY = "scratch:collapsedFolders";
+const STORAGE_KEY = "scratch:collapsedFolders:v2";
+const LEGACY_STORAGE_KEY = "scratch:collapsedFolders";
 
 const menuItemClass =
   "px-3 py-1.5 text-sm text-text cursor-pointer outline-none hover:bg-bg-muted focus:bg-bg-muted flex items-center gap-2 rounded-sm";
@@ -215,18 +216,40 @@ export const MoveToFolderSubmenu = memo(function MoveToFolderSubmenu({
   );
 });
 
-function loadCollapsedFolders(): Set<string> {
+function parseCollapsedFolders(value: string | null): Set<string> | null {
+  if (value === null) return null;
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? new Set(JSON.parse(saved)) : new Set();
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return null;
+    return new Set(
+      parsed.filter((item): item is string => typeof item === "string"),
+    );
   } catch {
-    return new Set();
+    return null;
+  }
+}
+
+function loadCollapsedFolders(): Set<string> | null {
+  try {
+    const current = parseCollapsedFolders(localStorage.getItem(STORAGE_KEY));
+    if (current !== null) return current;
+
+    // Migrate the old key. The previous build always wrote `[]` on first mount,
+    // so an empty legacy value means "never configured" — let the new default
+    // (collapsed) win. Preserve real legacy preferences if any were saved.
+    const legacy = parseCollapsedFolders(
+      localStorage.getItem(LEGACY_STORAGE_KEY),
+    );
+    return legacy && legacy.size > 0 ? legacy : null;
+  } catch {
+    return null;
   }
 }
 
 function saveCollapsedFolders(folders: Set<string>) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([...folders]));
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     // Ignore localStorage errors
   }
@@ -760,8 +783,13 @@ export function FolderTreeView({
   const moveNoteToFolder = useMoveNoteToFolder();
   const foldersEnabled = settings?.foldersEnabled === true;
 
-  const [collapsedFolders, setCollapsedFolders] =
-    useState<Set<string>>(loadCollapsedFolders);
+  const initialCollapsedFolders = useMemo(loadCollapsedFolders, []);
+  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(
+    () => initialCollapsedFolders ?? new Set(),
+  );
+  const hadSavedCollapsedState = useRef(initialCollapsedFolders !== null);
+  const didInitializeCollapsedState = useRef(false);
+  const [foldersLoaded, setFoldersLoaded] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [folderToDelete, setFolderToDelete] = useState<string | null>(null);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -777,16 +805,55 @@ export function FolderTreeView({
 
   // Load known folders from disk (includes empty folders)
   useEffect(() => {
+    let cancelled = false;
     notesService
       .listFolders()
-      .then(setKnownFolders)
-      .catch(() => setKnownFolders([]));
+      .then((folders) => {
+        if (cancelled) return;
+        setKnownFolders(folders);
+        setFoldersLoaded(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setKnownFolders([]);
+        setFoldersLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [notes]);
 
-  // Persist collapsed state
+  // First mount with no saved preference: folders start collapsed, except the
+  // path to the current focus/selection so the active context stays visible.
   useEffect(() => {
+    if (!foldersLoaded || didInitializeCollapsedState.current) return;
+    didInitializeCollapsedState.current = true;
+    if (hadSavedCollapsedState.current) return;
+
+    const collapsed = new Set(knownFolders);
+    const selectedNote = notes.find((note) => note.id === selectedNoteId);
+    const selectedFolder = selectedNote
+      ? typeof selectedNote.folder === "string"
+        ? selectedNote.folder
+        : selectedNote.id.includes("/")
+          ? selectedNote.id.substring(0, selectedNote.id.lastIndexOf("/"))
+          : ""
+      : "";
+    for (const path of [focusedFolder, selectedFolder]) {
+      if (!path) continue;
+      const parts = path.split("/");
+      for (let i = 1; i <= parts.length; i += 1) {
+        collapsed.delete(parts.slice(0, i).join("/"));
+      }
+    }
+    setCollapsedFolders(collapsed);
+  }, [foldersLoaded, focusedFolder, knownFolders, notes, selectedNoteId]);
+
+  // Persist collapsed state, but not before the first-run default is derived.
+  useEffect(() => {
+    if (!foldersLoaded || !didInitializeCollapsedState.current) return;
     saveCollapsedFolders(collapsedFolders);
-  }, [collapsedFolders]);
+  }, [collapsedFolders, foldersLoaded]);
 
   const tree = useMemo(
     () => buildFolderTree(notes, pinnedIds, knownFolders),
